@@ -1,0 +1,60 @@
+# 行为模型：图文社区 rednote-lite
+feature: rednote-lite
+
+controls:
+  # 排序档位：latest / hottest 互斥，且两者结果必须不同（同结果 = 排序没生效）
+  - id: sort_mode
+    name: 信息流排序档位
+    kind: exclusive_enum
+    values: [latest, hottest]
+    value_labels:
+      latest: 最新
+      hottest: 最热
+    transitions: full
+    matches:
+      transition_behavior: true
+    source: AC-03, AC-04
+
+  # 点赞开关：on / off / persist
+  - id: like
+    name: 点赞开关
+    kind: toggle
+    default: off
+    source: AC-06
+
+  # 评论长度输入域 1~200
+  - id: comment_length
+    name: 评论内容长度
+    kind: number_input
+    domain:
+      min: 1
+      max: 200
+    # 字数由内容长度推导，不存在「敲了非数字」与「敲了空但会走另一条分支」这两种构造，
+    # 所以用 derived 跳过非数字/空值两条，否则会派生不出来的假缺口。
+    source: derived
+
+  # 标签个数上限 3（限制来自后端，不是前端置灰）
+  - id: tag_count
+    name: 发布标签个数
+    kind: capacity
+    limit: 3
+    limit_source: backend
+    source: AC-08
+
+# 生效链路：点赞必须落到服务端，刷新后仍然有效（本地 state 会「看起来正常」）
+effect_chains:
+  - control: like
+    path: [web_like_button, api_notes_like, server_memory]
+    cache: [react_state]
+
+invariants:
+  - id: CON-01
+    text: 点赞数 = 点赞用户集合大小，不得出现负数或与集合长度不一致
+  - id: CON-02
+    text: 每页条数不超过 10 且不超过剩余条数；nextCursor 为空时不得再出现「加载更多」
+  - id: CON-03
+    text: 超限输入必须由后端拒绝（前端置灰不算），且错误码可区分具体原因
+
+notes: |
+  不建模的部分：注册/找回密码/关注关系（不在本轮范围）。
+  排序用 exclusive_enum 而不是 variant_set，因为两个档位是同一控件的互斥选择，存在切换语义。

@@ -1,0 +1,35 @@
+{
+  "feature": "rednote-lite",
+  "label": "before",
+  "probes": [
+    {
+      "desc": "最新排序首屏的笔记 id 顺序（分页与排序的基线）",
+      "id": "feed-latest-first-page",
+      "mutating": false,
+      "value": null
+    },
+    {
+      "desc": "最热排序首屏（含同赞时的次排序）",
+      "id": "feed-hottest-first-page",
+      "mutating": false,
+      "value": null
+    },
+    {
+      "desc": "详情接口的返回形状（点赞数、liked、collected、评论数组）",
+      "id": "note-detail-shape",
+      "mutating": false,
+      "value": null
+    },
+    {
+      "desc": "空评论的错误码（契约，不是文案）",
+      "id": "comment-empty-error",
+      "mutating": true,
+      "value": null
+    }
+  ],
+  "skipped_mutating": [],
+  "vars": {
+    "base_url": "http://localhost:4000",
+    "token": "<REDACTED>"
+  }
+}

@@ -1,0 +1,37 @@
+# 行为快照 probe 声明（rednote-lite）
+#
+# 目标：开发前存下「当前行为」，开发后 diff。不断言「应该怎样」，
+# 只断言「需求没说要变的，就必须一模一样」。
+#
+# 前置：examples/rednote-lite 的 API 在 base_url 上运行。
+
+vars:
+  base_url: http://localhost:4000
+
+probes:
+  - id: feed-latest-first-page
+    desc: 最新排序首屏的笔记 id 顺序（分页与排序的基线）
+    cmd: "curl -s \"{base_url}/api/feed?limit=3&sort=latest\""
+    extract: data.items
+    mutating: false
+
+  - id: feed-hottest-first-page
+    desc: 最热排序首屏（含同赞时的次排序）
+    cmd: "curl -s \"{base_url}/api/feed?limit=3&sort=hottest\""
+    extract: data.items
+    mutating: false
+
+  - id: note-detail-shape
+    desc: 详情接口的返回形状（点赞数、liked、collected、评论数组）
+    cmd: "curl -s \"{base_url}/api/notes/n001\""
+    extract: data
+    mutating: false
+
+  - id: comment-empty-error
+    desc: 空评论的错误码（契约，不是文案）
+    cmd: "curl -s -X POST \"{base_url}/api/notes/n001/comments\" -H 'Content-Type: application/json' -H 'Authorization: Bearer {token}' -d '{\"content\":\"   \"}'"
+    extract: error
+    mutating: true
+    timeout: 60
+
+expected_changes: []

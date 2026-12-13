@@ -1,0 +1,18 @@
+{
+  "_why": "可入库的测试数据兜底真值。live 环境扫不到某个 seed 时，loader 用这里的值，保证用例仍可跑（报告里应注明本轮用的是 catalog 值）。envs.<env> 只放与基准不同的字段。",
+  "seeds": [
+    {
+      "seedKey": "sample-active",
+      "notes": "示例：一个处于激活状态的实体",
+      "status": "active",
+      "envs": {
+        "staging": { "status": "active" }
+      }
+    },
+    {
+      "seedKey": "sample-archived",
+      "notes": "示例：一个已归档的实体",
+      "status": "archived"
+    }
+  ]
+}

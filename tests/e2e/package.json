@@ -1,0 +1,18 @@
+{
+  "name": "qa-flow-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "install:browsers": "playwright install chromium",
+    "smoke:auth-lifecycle": "node ./scripts/auth-lifecycle-smoke.mjs",
+    "seed:discover": "npx tsx seeds/discover.ts",
+    "probe:orders-endpoints": "node ./scripts/probe-order-endpoints.mjs",
+    "probe:hosted-order-surface": "node ./scripts/probe-hosted-order-surface.mjs",
+    "proof:local-regression": "node ./scripts/run-local-proof-pack.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.52.0"
+  }
+}

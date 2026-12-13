@@ -1,0 +1,394 @@
+{
+  "feature": "rednote-lite",
+  "default_profile": "full",
+  "profiles": {
+    "full": {
+      "playwright": [
+        "tests/e2e/specs/rednote-lite/community.spec.ts"
+      ],
+      "pytest": [
+        "tests/integration/api/test_rednote_lite.py"
+      ]
+    }
+  },
+  "scope": {
+    "frontend": true,
+    "backend": true
+  },
+  "functional_cases": [
+    {
+      "case_id": "TC-RN-001",
+      "title": "错误密码被拒绝且停留登录页",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-002",
+      "title": "登录成功进入信息流",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-003",
+      "title": "首屏按最新返回 10 条",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-004",
+      "title": "加载更多在末尾追加下一页",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-005",
+      "title": "翻到最后展示没有更多",
+      "priority": "P2",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-006",
+      "title": "最热按点赞数倒序",
+      "priority": "P0",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-007",
+      "title": "最新切到最热后列表重排",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-008",
+      "title": "最热切回最新恢复时间序",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-009",
+      "title": "关键词命中标题",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-010",
+      "title": "关键词命中正文",
+      "priority": "P2",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-011",
+      "title": "空关键词不发起请求",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-012",
+      "title": "点赞后计数 +1",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-013",
+      "title": "取消点赞后计数 -1",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-014",
+      "title": "点赞态在重新进入详情后保持",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-015",
+      "title": "点赞数等于点赞集合大小",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-016",
+      "title": "1 字评论可发布",
+      "priority": "P0",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-017",
+      "title": "200 字评论可发布",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-018",
+      "title": "空评论被拒",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-019",
+      "title": "201 字评论被拒",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-020",
+      "title": "3 个标签可发布",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-021",
+      "title": "4 个标签被后端拒绝",
+      "priority": "P0",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-022",
+      "title": "前端展示 4 标签的拒绝提示",
+      "priority": "P2",
+      "execution_type": "playwright",
+      "spec_file": "community.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-023",
+      "title": "标题超 30 字被拒且错误可区分",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    }
+  ],
+  "api_cases": [
+    {
+      "api_case_id": "TC-RN-006",
+      "endpoint": "GET /api/feed?sort=hottest",
+      "must_automate": true,
+      "notes": "同赞时按 createdAt 倒序，不能用插入顺序碰巧对上"
+    },
+    {
+      "api_case_id": "TC-RN-021",
+      "endpoint": "POST /api/notes",
+      "must_automate": true,
+      "notes": "标签上限 3 必须由后端拒绝，前端置灰不算拦住"
+    },
+    {
+      "api_case_id": "TC-RN-023",
+      "endpoint": "POST /api/notes",
+      "must_automate": true,
+      "notes": "标题 30 字上限，错误码需与 TOO_MANY_TAGS 区分"
+    },
+    {
+      "api_case_id": "TC-RN-019",
+      "endpoint": "POST /api/notes/{id}/comments",
+      "must_automate": true,
+      "notes": "评论 1~200 上界，错误码需与 COMMENT_EMPTY 区分"
+    }
+  ],
+  "field_matrix": [
+    {
+      "endpoint": "GET /api/feed",
+      "field_path": "body.data.items[].likeCount",
+      "data_type": "number",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['items'][i]['likeCount']"
+    },
+    {
+      "endpoint": "GET /api/feed",
+      "field_path": "body.data.items[].createdAt",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['items'][i]['createdAt']"
+    },
+    {
+      "endpoint": "GET /api/feed",
+      "field_path": "body.data.total",
+      "data_type": "number",
+      "priority": "P1",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-009",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['total']"
+    },
+    {
+      "endpoint": "GET /api/feed",
+      "field_path": "body.data.nextCursor",
+      "data_type": "number|null",
+      "priority": "P1",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['nextCursor']"
+    },
+    {
+      "endpoint": "POST /api/notes",
+      "field_path": "body.data.tags",
+      "data_type": "array",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-021",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "res.json()['data']['tags']"
+    },
+    {
+      "endpoint": "POST /api/notes",
+      "field_path": "body.data.title",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-023",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "payload['title']"
+    },
+    {
+      "endpoint": "POST /api/notes",
+      "field_path": "body.data.id",
+      "data_type": "string",
+      "priority": "P1",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-021",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "res.json()['data']['id']"
+    },
+    {
+      "endpoint": "POST /api/notes/{id}/comments",
+      "field_path": "body.data.content",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-019",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "res.json()['data']['content']"
+    },
+    {
+      "endpoint": "POST /api/notes/{id}/comments",
+      "field_path": "body.error.code",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-019",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "res.json()['error']['code']"
+    },
+    {
+      "endpoint": "POST /api/notes/{id}/like",
+      "field_path": "body.data.liked",
+      "data_type": "boolean",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['liked']"
+    },
+    {
+      "endpoint": "POST /api/notes/{id}/like",
+      "field_path": "body.data.likeCount",
+      "data_type": "number",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "locator": "data['likeCount']"
+    },
+    {
+      "endpoint": "GET /",
+      "field_path": "feed-item",
+      "data_type": "element",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/e2e/specs/rednote-lite/community.spec.ts",
+      "locator": "getByTestId('feed-item')"
+    },
+    {
+      "endpoint": "GET /",
+      "field_path": "note-like-count",
+      "data_type": "element",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-006",
+      "file": "tests/e2e/specs/rednote-lite/community.spec.ts",
+      "locator": "getByTestId('note-like-count')"
+    },
+    {
+      "endpoint": "GET /",
+      "field_path": "publish-error",
+      "data_type": "element",
+      "priority": "P2",
+      "status": "covered",
+      "covered_by_api_case": "TC-RN-021",
+      "file": "tests/e2e/specs/rednote-lite/community.spec.ts",
+      "locator": "getByTestId('publish-error')"
+    },
+    {
+      "endpoint": "GET /api/notes/{id}",
+      "field_path": "body.data.collected",
+      "data_type": "boolean",
+      "priority": "P2",
+      "status": "blocked",
+      "blocked_reason": "收藏链路只有展示页，未列入本期用例范围（PRD 第 3 节不在范围内）"
+    }
+  ],
+  "automation_files": [
+    {
+      "file": "tests/e2e/specs/rednote-lite/community.spec.ts",
+      "type": "playwright",
+      "cases": [
+        "TC-RN-001",
+        "TC-RN-002",
+        "TC-RN-003",
+        "TC-RN-004",
+        "TC-RN-005",
+        "TC-RN-007",
+        "TC-RN-008",
+        "TC-RN-011",
+        "TC-RN-012",
+        "TC-RN-013",
+        "TC-RN-014",
+        "TC-RN-022"
+      ]
+    },
+    {
+      "file": "tests/integration/api/test_rednote_lite.py",
+      "type": "pytest",
+      "cases": [
+        "TC-RN-006",
+        "TC-RN-009",
+        "TC-RN-010",
+        "TC-RN-015",
+        "TC-RN-016",
+        "TC-RN-017",
+        "TC-RN-018",
+        "TC-RN-019",
+        "TC-RN-020",
+        "TC-RN-021",
+        "TC-RN-023"
+      ]
+    }
+  ]
+}

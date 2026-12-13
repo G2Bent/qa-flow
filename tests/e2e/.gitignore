@@ -1,0 +1,8 @@
+node_modules
+playwright-report
+test-results
+.auth-state.json
+.auth-state.*.json
+artifacts/*.json
+seeds/current.json
+

@@ -1,0 +1,128 @@
+{
+  "feature": "demo-checkout",
+  "default_profile": "full",
+  "profiles": {
+    "full": {
+      "playwright": ["tests/e2e/specs/demo-checkout/coupon.spec.ts"],
+      "httprunner": ["tests/integration/adapter/demo-coupon.yml"]
+    }
+  },
+  "scope": {
+    "frontend": true,
+    "backend": true
+  },
+  "functional_cases": [
+    { "case_id": "TC-DEMO-001", "title": "有效券正常抵扣", "priority": "P0", "execution_type": "playwright", "spec_file": "coupon.spec.ts" },
+    { "case_id": "TC-DEMO-002", "title": "过期券被拒绝且金额不变", "priority": "P0", "execution_type": "playwright", "spec_file": "coupon.spec.ts" },
+    { "case_id": "TC-DEMO-003", "title": "清空输入回到未填状态", "priority": "P1", "execution_type": "playwright" },
+    { "case_id": "TC-DEMO-004", "title": "券面额大于小计", "priority": "P0", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-005", "title": "面额超过 30 元按 30 抵扣", "priority": "P0", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-006", "title": "自动应用开关开启", "priority": "P1", "execution_type": "manual" },
+    { "case_id": "TC-DEMO-007", "title": "自动应用开关关闭", "priority": "P1", "execution_type": "manual" },
+    { "case_id": "TC-DEMO-008", "title": "开关状态持久化", "priority": "P2", "execution_type": "manual" },
+    { "case_id": "TC-DEMO-009", "title": "券面额取下界 1 元", "priority": "P1", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-010", "title": "券面额小于下界", "priority": "P2", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-011", "title": "券面额取上界 500 元", "priority": "P1", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-012", "title": "券面额大于上界", "priority": "P2", "execution_type": "httprunner" },
+    { "case_id": "TC-DEMO-013", "title": "券面额填非数字", "priority": "P2", "execution_type": "playwright", "spec_file": "coupon.spec.ts" },
+    { "case_id": "TC-DEMO-014", "title": "空输入不发起请求", "priority": "P1", "execution_type": "playwright", "spec_file": "coupon.spec.ts" }
+  ],
+  "api_cases": [
+    {
+      "api_case_id": "TC-DEMO-004",
+      "endpoint": "POST /api/coupon/apply",
+      "must_automate": true,
+      "notes": "clamp 逻辑：抵扣 = min(面额, 小计, 30)"
+    },
+    {
+      "api_case_id": "TC-DEMO-009",
+      "endpoint": "POST /api/coupon/config",
+      "must_automate": true,
+      "notes": "面额输入域 1~500"
+    }
+  ],
+  "field_matrix": [
+    {
+      "endpoint": "POST /api/coupon/apply",
+      "field_path": "body.data.coupon.code",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.data.coupon.code"
+    },
+    {
+      "endpoint": "POST /api/coupon/apply",
+      "field_path": "body.data.coupon.discount",
+      "data_type": "number",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.data.coupon.discount"
+    },
+    {
+      "endpoint": "POST /api/coupon/apply",
+      "field_path": "body.data.coupon.applied",
+      "data_type": "boolean",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.data.coupon.applied"
+    },
+    {
+      "endpoint": "POST /api/coupon/apply",
+      "field_path": "body.data.order_total",
+      "data_type": "number",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.data.order_total"
+    },
+    {
+      "endpoint": "POST /api/coupon/config",
+      "field_path": "body.data.coupon.amount",
+      "data_type": "number",
+      "priority": "P1",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-009",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.data.coupon.amount"
+    },
+    {
+      "endpoint": "POST /api/coupon/apply",
+      "field_path": "body.error.code",
+      "data_type": "string",
+      "priority": "P2",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/integration/adapter/demo-coupon.yml",
+      "locator": "json.error.code"
+    },
+    {
+      "endpoint": "GET /checkout",
+      "field_path": "couponError",
+      "data_type": "string",
+      "priority": "P1",
+      "status": "covered",
+      "covered_by_api_case": "TC-DEMO-004",
+      "file": "tests/e2e/specs/demo-checkout/coupon.spec.ts",
+      "locator": "getByTestId('couponError')"
+    },
+    {
+      "endpoint": "POST /api/coupon/config",
+      "field_path": "body.data.coupon.stackable",
+      "data_type": "boolean",
+      "priority": "P2",
+      "status": "blocked",
+      "blocked_reason": "本期不做多券叠加（见 PRD 第 2 节不在范围内），字段契约未定"
+    }
+  ],
+  "automation_files": [
+    { "file": "tests/e2e/specs/demo-checkout/coupon.spec.ts", "type": "playwright", "cases": ["TC-DEMO-001", "TC-DEMO-002", "TC-DEMO-014"] },
+    { "file": "tests/integration/adapter/demo-coupon.yml", "type": "httprunner", "cases": ["TC-DEMO-004", "TC-DEMO-005", "TC-DEMO-009", "TC-DEMO-010", "TC-DEMO-011", "TC-DEMO-012"] }
+  ]
+}

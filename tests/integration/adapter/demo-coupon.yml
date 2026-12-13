@@ -1,0 +1,106 @@
+# 示例 HTTPRunner 用例：优惠码接口。
+#
+# 本框架的两条硬规则（CLOSE-GATE-10 / [HR-COVERAGE] / [HR-DEPTH]）：
+# 1) 每个用例一条 teststep，name 里必须出现用例 ID（TC-DEMO-004 …）
+# 2) validate 里必须有 check: body.* —— 只断言 status_code 视为无效断言
+config:
+  name: demo-coupon
+  base_url: ${BASE_URL}
+  variables:
+    subtotal: 100
+
+teststeps:
+  - name: TC-DEMO-004 券面额大于小计（clamp 到小计）
+    request:
+      method: POST
+      url: /api/coupon/apply
+      json:
+        code: BIG100
+        subtotal: 20
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 200
+      - check: body.data.coupon.discount
+        assert: equals
+        expect: 20
+      - check: body.data.coupon.applied
+        assert: equals
+        expect: true
+      - check: body.data.order_total
+        assert: equals
+        expect: 0
+
+  - name: TC-DEMO-005 面额超过 30 元按 30 抵扣
+    request:
+      method: POST
+      url: /api/coupon/apply
+      json:
+        code: SAVE50
+        subtotal: 100
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 200
+      - check: body.data.coupon.discount
+        assert: equals
+        expect: 30
+      - check: body.data.order_total
+        assert: equals
+        expect: 70
+
+  - name: TC-DEMO-009 券面额取下界 1 元
+    request:
+      method: POST
+      url: /api/coupon/config
+      json:
+        amount: 1
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 200
+      - check: body.data.coupon.amount
+        assert: equals
+        expect: 1
+
+  - name: TC-DEMO-010 券面额小于下界
+    request:
+      method: POST
+      url: /api/coupon/config
+      json:
+        amount: 0
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 400
+      - check: body.error.code
+        assert: equals
+        expect: AMOUNT_BELOW_MIN
+
+  - name: TC-DEMO-011 券面额取上界 500 元
+    request:
+      method: POST
+      url: /api/coupon/config
+      json:
+        amount: 500
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 200
+      - check: body.data.coupon.amount
+        assert: equals
+        expect: 500
+
+  - name: TC-DEMO-012 券面额大于上界
+    request:
+      method: POST
+      url: /api/coupon/config
+      json:
+        amount: 501
+    validate:
+      - check: status_code
+        assert: equals
+        expect: 400
+      - check: body.error.code
+        assert: equals
+        expect: AMOUNT_ABOVE_MAX

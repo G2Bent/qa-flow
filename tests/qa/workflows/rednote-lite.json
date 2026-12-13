@@ -1,0 +1,155 @@
+{
+  "version": 2,
+  "feature": "rednote-lite",
+  "scope": {
+    "frontend": false,
+    "backend": false
+  },
+  "default_profile": "full",
+  "close_gate_requires": "full",
+  "manifest_path": "tests/qa/functional/rednote-lite/04-execution-manifest.json",
+  "current_node": "done",
+  "last_execution_profile": "full",
+  "passed_nodes": [
+    "gap-analysis",
+    "behavior-model",
+    "case-design",
+    "case-review-design",
+    "execution-design",
+    "case-review-execution",
+    "automation",
+    "execution",
+    "report"
+  ],
+  "nodes": {
+    "gap-analysis": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/01-gap-analysis.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T17:52:43+08:00",
+      "completed_at": "2026-12-13T17:52:43+08:00"
+    },
+    "behavior-model": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/00-behavior-model.yaml"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T17:52:43+08:00",
+      "completed_at": "2026-12-13T17:53:27+08:00"
+    },
+    "case-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/02-functional-cases.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": "author-agent-a",
+      "reviewer": null,
+      "started_at": "2026-12-13T17:53:27+08:00",
+      "completed_at": "2026-12-13T17:53:27+08:00"
+    },
+    "case-review-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/03-case-review-design.md"
+      ],
+      "decision": "Pass",
+      "profile": null,
+      "author": "review-agent-b",
+      "reviewer": "review-agent-b",
+      "started_at": "2026-12-13T17:53:27+08:00",
+      "completed_at": "2026-12-13T17:54:55+08:00"
+    },
+    "development": {
+      "status": "in_progress",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T17:54:55+08:00",
+      "completed_at": null
+    },
+    "execution-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/05-execution-design.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": "author-agent-d",
+      "reviewer": null,
+      "started_at": "2026-12-13T18:00:08+08:00",
+      "completed_at": "2026-12-13T18:01:20+08:00"
+    },
+    "case-review-execution": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/rednote-lite/06-case-review-execution.md"
+      ],
+      "decision": "Pass",
+      "profile": null,
+      "author": "review-agent-b",
+      "reviewer": "review-agent-b",
+      "started_at": "2026-12-13T18:01:20+08:00",
+      "completed_at": "2026-12-13T18:01:30+08:00"
+    },
+    "automation": {
+      "status": "done",
+      "artifacts": [
+        "tests/e2e/specs/rednote-lite/community.spec.ts",
+        "tests/integration/api/test_rednote_lite.py"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T18:01:30+08:00",
+      "completed_at": "2026-12-13T18:01:34+08:00"
+    },
+    "execution": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/reports/rednote-lite/result.md"
+      ],
+      "decision": null,
+      "profile": "full",
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T18:01:34+08:00",
+      "completed_at": "2026-12-13T18:04:49+08:00"
+    },
+    "report": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/reports/rednote-lite/result.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T18:04:49+08:00",
+      "completed_at": "2026-12-13T18:04:53+08:00"
+    },
+    "done": {
+      "status": "done",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "author": null,
+      "reviewer": null,
+      "started_at": "2026-12-13T18:06:33+08:00",
+      "completed_at": "2026-12-13T20:46:29+08:00"
+    }
+  }
+}

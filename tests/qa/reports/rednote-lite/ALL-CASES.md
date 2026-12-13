@@ -1,0 +1,34 @@
+# rednote-lite 全量功能用例（合并视图 · 生成产物）
+
+> 由分模块 SoT 文件自动合并生成（`scripts/gen-cases-report.py`），仅供 review。
+> source of truth 仍是 `tests/qa/functional/rednote-lite/` 下分模块文件，勿在本文件直接改。
+> 用例总数：23
+
+
+## (root) — 功能用例：图文社区 rednote-lite
+
+| 用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+|---|---|---|---|---|---|---|---|---|---|
+| TC-RN-001 | AC-01 | 逆向流程 | 认证 / 登录 | 错误密码被拒绝且停留登录页 | P0 | 数据为种子态 | 输入 alice / wrongpass 并提交 | 展示「用户名或密码错误」，仍在登录页，localStorage 无 token | Web E2E |
+| TC-RN-002 | AC-02 | 正向流程 | 认证 / 登录 | 登录成功进入信息流 | P0 | 数据为种子态 | 输入 alice / alice123 并提交 | 进入信息流，导航区展示「Alice」，首屏出现笔记卡片 | Web E2E |
+| TC-RN-003 | AC-03；OBL-sort_mode-state-latest；OBL-CON-02 | 正向流程 | 首页 / 信息流 | 首屏按最新返回 10 条 | P0 | 种子态 24 条笔记 | 打开首页 | 首屏恰好 10 条，第一张卡片是 n024（最新），且列表按 createdAt 倒序 | Web E2E |
+| TC-RN-004 | AC-03；OBL-CON-02 | 正向流程 | 首页 / 信息流 | 加载更多在末尾追加下一页 | P1 | 首屏已加载 10 条 | 点击「加载更多」 | 列表变成 20 条且原 10 条顺序不变，新条目追加在末尾 | Web E2E |
+| TC-RN-005 | AC-03；OBL-CON-02 | 边界场景 | 首页 / 信息流 | 翻到最后展示没有更多 | P2 | 已加载全部 24 条 | 继续点击「加载更多」直到无更多 | 只加载 24 条后出现「没有更多了」，按钮消失，不出现空页 | Web E2E |
+| TC-RN-006 | AC-04；OBL-sort_mode-state-hottest | 正向流程 | 首页 / 排序 | 最热按点赞数倒序 | P0 | 种子态 | 请求 /api/feed?sort=hottest&limit=5 | 前 4 条点赞数同为 88 且按 createdAt 倒序，第 5 条为 42，整体非递增 | API |
+| TC-RN-007 | AC-04；OBL-sort_mode-transition-latest__hottest | 正向流程 | 首页 / 排序 | 最新切到最热后列表重排 | P1 | 首屏已加载 | 点「最热」 | 第一张卡片从 n024 变为点赞最高者，列表不再按时间序 | Web E2E |
+| TC-RN-008 | AC-04；OBL-sort_mode-transition-hottest__latest | 逆向流程 | 首页 / 排序 | 最热切回最新恢复时间序 | P1 | 当前为最热 | 点「最新」 | 第一张卡片回到 n024，整体恢复时间倒序 | Web E2E |
+| TC-RN-009 | AC-05 | 正向流程 | 首页 / 搜索 | 关键词命中标题 | P1 | 种子态 | 搜索「n001」 | 结果只有 n001，total=1 | API |
+| TC-RN-010 | AC-05 | 正向流程 | 首页 / 搜索 | 关键词命中正文 | P2 | 种子态 | 搜索「第 7 条」 | 命中 n007（正文含该串），标题不含也要返回 | API |
+| TC-RN-011 | AC-05 | 异常场景 | 首页 / 搜索 | 空关键词不发起请求 | P1 | 已在首页 | 清空搜索框后点「搜索」 | 提示「请输入搜索关键词」，且没有任何 /api/feed 搜索请求发出 | Web E2E |
+| TC-RN-012 | AC-06；OBL-like-on；OBL-like-effect-takes-effect | 正向流程 | 详情 / 点赞 | 点赞后计数 +1 | P0 | 打开 n001，初始点赞数已知 | 点击点赞按钮并等待 /api/notes/n001/like 响应 | 按钮变「已赞」，计数 = 原值 + 1，且响应体 liked=true、likeCount 与界面一致 | Web E2E |
+| TC-RN-013 | AC-06；OBL-like-off | 逆向流程 | 详情 / 点赞 | 取消点赞后计数 -1 | P1 | n001 已点赞 | 再次点击点赞按钮 | 按钮回「点赞」，计数回到原值，响应 liked=false | Web E2E |
+| TC-RN-014 | AC-06；OBL-like-persist；OBL-like-effect-cache-react_state | 正向流程 | 详情 / 点赞 | 刷新后点赞态与计数保持 | P0 | 已点赞 n001 | 刷新页面 | 仍显示「已赞」，计数为点赞后的值；GET /api/notes/n001 返回 liked=true 且计数一致 | Web E2E |
+| TC-RN-015 | AC-06；OBL-like-effect-consumer-api_notes_like；OBL-like-effect-consumer-server_memory；OBL-CON-01 | 正向流程 | 接口 / 点赞 | 点赞数等于点赞集合大小 | P1 | 种子态，n001 初始 7 赞 | 点赞 → 查询 → 取消 → 查询 | likeCount 在 7/8/7 之间变化，与 liked 状态严格对应，不出现负数 | API |
+| TC-RN-016 | AC-07；OBL-comment_length-boundary_min | 边界场景 | 详情 / 评论 | 1 字评论可发布 | P0 | 已登录，打开 n002 | 提交 1 个字符的评论 | 返回 201，评论出现在列表末尾，内容与提交一致 | API |
+| TC-RN-017 | AC-07；OBL-comment_length-boundary_max | 边界场景 | 详情 / 评论 | 200 字评论可发布 | P1 | 已登录 | 提交恰好 200 字 | 返回 201，长度 200 未被截断 | API |
+| TC-RN-018 | AC-07；OBL-comment_length-invalid_below_min | 逆向流程 | 详情 / 评论 | 空评论被拒 | P1 | 已登录 | 提交纯空白字符串 | 返回 400 `COMMENT_EMPTY`，提示「评论内容不能为空」，列表不新增 | API |
+| TC-RN-019 | AC-07；OBL-comment_length-invalid_above_max | 逆向流程 | 详情 / 评论 | 201 字评论被拒 | P1 | 已登录 | 提交 201 字 | 返回 400 `COMMENT_TOO_LONG`，与空评论的错误码不同 | API |
+| TC-RN-020 | AC-08；OBL-tag_count-at_limit | 边界场景 | 发布 / 标签 | 3 个标签可发布 | P1 | 已登录 | 标题/正文合法，标签填 3 个 | 返回 201，新笔记可在信息流首条查到 | API |
+| TC-RN-021 | AC-08；OBL-tag_count-over_limit_backend | 逆向流程 | 发布 / 标签 | 4 个标签被后端拒绝 | P0 | 已登录 | 标签填 4 个 | 返回 400 `TOO_MANY_TAGS`，提示「标签最多 3 个」，不创建笔记 | API |
+| TC-RN-022 | AC-08；OBL-tag_count-over_limit_frontend | 逆向流程 | 发布 / 标签 | 前端展示 4 标签的拒绝提示 | P2 | 已登录 | 在发布页填 4 个标签并提交 | 页面展示「标签最多 3 个」，仍停留在发布页 | Web E2E |
+| TC-RN-023 | AC-08；OBL-CON-03 | 逆向流程 | 发布 / 标题 | 标题超 30 字被拒且错误可区分 | P1 | 已登录 | 标题 31 字、正文合法 | 返回 400 `TITLE_TOO_LONG`，与 `TOO_MANY_TAGS` 错误码不同 | API |

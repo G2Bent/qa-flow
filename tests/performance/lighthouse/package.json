@@ -1,0 +1,16 @@
+{
+  "name": "qa-flow-lighthouse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "audit": "playwright test",
+    "audit:headed": "playwright test --headed",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "lighthouse": "^12.2.1",
+    "playwright-lighthouse": "^4.0.0",
+    "tsx": "^4.19.0"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "feature": "demo-checkout",
+  "label": "before",
+  "probes": [
+    {
+      "desc": "有效券抵扣结果（折扣金额、是否应用、订单总额）",
+      "id": "coupon-apply-valid",
+      "mutating": false,
+      "value": null
+    },
+    {
+      "desc": "过期券拒绝后的返回形状（含 applied 与 error 结构）",
+      "id": "coupon-apply-expired",
+      "mutating": false,
+      "value": null
+    },
+    {
+      "desc": "面额 501 时后端拒绝的 HTTP 状态（前端置灰不等于后端拦住）",
+      "id": "coupon-config-reject-above-max",
+      "mutating": true,
+      "value": [
+        "000",
+        "[oh-my-zsh] theme 'dracula' not found"
+      ]
+    }
+  ],
+  "skipped_mutating": [],
+  "vars": {
+    "base_url": "http://localhost:3000"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "version": 2,
+  "feature": "demo-checkout",
+  "scope": {
+    "frontend": true,
+    "backend": true
+  },
+  "default_profile": "full",
+  "close_gate_requires": "full",
+  "manifest_path": "tests/qa/functional/demo-checkout/04-execution-manifest.json",
+  "current_node": "case-review-execution",
+  "last_execution_profile": null,
+  "passed_nodes": [
+    "gap-analysis",
+    "behavior-model",
+    "case-design",
+    "case-review-design",
+    "execution-design"
+  ],
+  "nodes": {
+    "gap-analysis": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/demo-checkout/01-gap-analysis.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:08:40+08:00",
+      "completed_at": "2026-12-13T17:09:34+08:00"
+    },
+    "behavior-model": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/demo-checkout/00-behavior-model.yaml"
+      ],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:09:34+08:00",
+      "completed_at": "2026-12-13T17:10:12+08:00"
+    },
+    "case-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/demo-checkout/02-functional-cases.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:10:12+08:00",
+      "completed_at": "2026-12-13T17:10:50+08:00",
+      "author": "demo-author"
+    },
+    "case-review-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/demo-checkout/03-case-review-design.md"
+      ],
+      "decision": "Pass",
+      "profile": null,
+      "started_at": "2026-12-13T17:10:50+08:00",
+      "completed_at": "2026-12-13T17:16:30+08:00",
+      "author": "demo-reviewer",
+      "reviewer": "demo-reviewer"
+    },
+    "development": {
+      "status": "in_progress",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:16:30+08:00",
+      "completed_at": null
+    },
+    "execution-design": {
+      "status": "done",
+      "artifacts": [
+        "tests/qa/functional/demo-checkout/05-execution-design.md"
+      ],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:16:30+08:00",
+      "completed_at": "2026-12-13T17:17:27+08:00",
+      "author": "demo-author"
+    },
+    "case-review-execution": {
+      "status": "in_progress",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": "2026-12-13T17:17:27+08:00",
+      "completed_at": null,
+      "author": "demo-reviewer",
+      "reviewer": "demo-reviewer"
+    },
+    "automation": {
+      "status": "not_started",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": null,
+      "completed_at": null
+    },
+    "execution": {
+      "status": "not_started",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": null,
+      "completed_at": null
+    },
+    "report": {
+      "status": "not_started",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": null,
+      "completed_at": null
+    },
+    "done": {
+      "status": "not_started",
+      "artifacts": [],
+      "decision": null,
+      "profile": null,
+      "started_at": null,
+      "completed_at": null
+    }
+  }
+}
