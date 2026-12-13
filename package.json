@@ -1,0 +1,14 @@
+{
+  "name": "qa-flow",
+  "private": true,
+  "description": "QA workflow framework: state machine, artifact contracts and machine-checkable gates",
+  "license": "MIT",
+  "scripts": {
+    "lint:cases": "tsx scripts/lint-case-design.ts",
+    "lint:spec": "tsx scripts/lint-spec-fidelity.ts",
+    "lint:assert": "tsx scripts/lint-spec-assertions.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

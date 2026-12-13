@@ -1,0 +1,69 @@
+# 凭证与本地真值，绝不入库。接入项目后请保留这些规则。
+
+# 真实凭证 / 本地环境变量（只保留 *.example 进库）
+.env.local
+.env.*.local
+# HTTPRunner 运行期 env（含令牌，绝不入库）
+.env
+tests/integration/**/.env
+
+# 本地账号 / org / 连接真值（按约定后缀命名后自动忽略）
+# kit 自身的配置文件
+qa.env
+*.local.md
+*.local.yaml
+
+# Playwright 登录态 / 运行产物
+.auth-state*.json
+tests/e2e/.auth-state*.json
+tests/e2e/test-results
+tests/e2e/playwright-report
+tests/e2e/seeds/current.json
+
+# Python 虚拟环境（PyYAML 装在这里，不入库）
+.venv/
+
+# Python 字节码。原本有 22 个 .pyc 被跟踪着，导致每跑一次 scripts/ 下的脚本
+# 就多出一片无意义 diff，真正的改动被埋在里面。
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# macOS 目录元数据
+.DS_Store
+
+# ---------------------------------------------------------------------------
+# QA 产物分层：入库的是「不可再生」的东西，排掉的是渲染产物与二进制
+#
+# 入库：tests/qa/functional/（用例 SoT）、tests/qa/api/（manifest）、
+#       reports/ 下的 *.json（一次性实测数据）与 *.md（G3/G4 门禁读的就是它）
+# 排掉：见下。判据是「能不能用脚本从 SoT + 结果 json 重新生成」。
+# ---------------------------------------------------------------------------
+
+# HTML 报告：23 MB / 37 个文件，是 *.md 同一内容的渲染产物，
+# 由 scripts/qa-html-report.py 从 result.md 再生。要分享请自行发布到你团队的托管位置。
+tests/qa/reports/**/*.html
+
+# 截图与运行日志：35 MB / 166 个文件。不可再生，但二进制进 git 是永久成本 ——
+# 建议随报告一起发布到你们的托管位置，报告里存 URL。
+tests/qa/reports/**/*.png
+tests/qa/reports/**/*.jpg
+tests/qa/reports/**/*.jpeg
+tests/qa/reports/**/*.log
+
+# Playwright 原始结果：**会把请求头连同凭据一起写进去**。
+# 2026-08-21 实测 raw-result-path
+# 里可能带令牌字面量。这类文件一律不入库。
+**/playwright-full-results.json
+**/playwright-*-results.json
+
+# ---------------------------------------------------------------------------
+# 示例站点（examples/rednote-lite）：只入库源码与 lockfile
+#
+# node_modules 129 MB、dist 是 build 产物，两者都能一条命令再生，不进 git。
+# ---------------------------------------------------------------------------
+node_modules/
+examples/*/node_modules/
+examples/*/dist/
+examples/*/*/dist/
+examples/*/.vite/
