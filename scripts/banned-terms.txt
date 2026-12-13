@@ -1,0 +1,8 @@
+# lint-docs 词表：一行一个，命中即 FAIL。
+# 用途：把不该写进公开文档的词挡在提交前——组织名、内部代号、废弃的目录/节点名。
+# 换成自己的项目时，把下面几行替换成你的禁用词即可；清空也行，路径校验仍然生效。
+example-org
+example-org.com
+internal-tool-x
+business-data
+custom_fields

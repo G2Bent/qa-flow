@@ -1,0 +1,16 @@
+# Python 依赖（repo 级脚本用）
+#
+# 安装：
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r scripts/requirements.txt
+#
+# 为什么必须用 venv：macOS 自带的 python3 是 externally-managed，`pip install --user`
+# 会被直接拒绝；不隔离就装不上 PyYAML，而 behavior-model 与 baseline 两个节点都依赖它。
+#
+# 加依赖的规则：
+#   1. 必须锁版本（写 `包名==x.y.z`，禁止裸包名 —— 不可复现）
+#   2. 在旁边注释写清「为什么需要它、哪段代码在用」
+
+# behavior-model 的派生器（scripts/derive-obligations.py）与行为快照
+# （scripts/baseline.py）都读 YAML；这是它们唯一的第三方依赖。
+PyYAML==6.0.2
