@@ -1,0 +1,227 @@
+# qa-flow
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+A portable QA workflow for coding agents — Claude Code, Codex, or anything that can run shell commands.
+
+Ten gated nodes, one state file, artifact contracts, thirteen close-gates. The agent cannot skip a node,
+cannot fake an artifact, and cannot call a feature "done" while something is still unverified.
+
+Two examples ship with the repo, so you can see exactly what each node must produce and what the gates reject:
+
+| Example | What it is | Start here if you want to… |
+|---|---|---|
+| [`examples/rednote-lite`](examples/rednote-lite) | A runnable XHS-style site (Express + React + TS). All ten nodes completed, close-gate **passed**, 23 cases fully automated and green | see the workflow applied to a real running site |
+| `demo-checkout` | A static example (one spec + one artifact set). Stops at `case-review-execution` **by design** | learn the artifact formats and gate error messages in five minutes |
+
+## Why this exists
+
+Asking a model to "do QA" usually fails in three ways that have nothing to do with writing test cases:
+
+| Failure | What it looks like |
+|---|---|
+| **Drift** | Cases designed before requirements are settled, then the order flips next time — results are not comparable |
+| **Missing evidence** | The report says "verified", but nobody can point to the assertion, the screenshot, or the run |
+| **Gates on paper** | Everything is "green", except the API never ran, performance was never measured, failures were skipped |
+
+qa-flow answers with three mechanisms: **a state machine that enforces order**, **artifact contracts that enforce
+evidence**, and **13 close-gates that enforce closure**.
+
+## The flow
+
+```
+gap-analysis → behavior-model → case-design → case-review-design → development
+   → execution-design → case-review-execution → automation → execution → report → done
+```
+
+Each node is advanced with `scripts/qa.sh enter|complete`. Completion validates that the artifact exists and
+actually satisfies its contract. Skipping a node, faking an artifact, or routing around a gate is rejected.
+
+| Phase | What happens |
+|---|---|
+| Before development | Classify the requirement (product / technical — ask a human when it is unclear) → land it in `product/prds/` and number the clauses → build a behavior model and derive obligations → design cases, align them in a design review |
+| After development | Map cases to API/UI automation, write the code, actually run it, produce the report, close the feature |
+
+Three execution profiles: `quick` (fast feedback, cannot close a feature), `full` (default), `release`
+(`full` plus a mandatory human sign-off section — see close-gate 13).
+
+## Reviews are machine-checked
+
+"The reviewer looked at it and it's fine" is not reviewable. Both review nodes are enforced by three constraints
+that a script can re-check in a second (`check-review`):
+
+| Constraint | What it blocks |
+|---|---|
+| **Different person**: `--reviewer` is required and must differ from the author of the reviewed node | Self-review, where the conclusion is guaranteed to match the output |
+| **Evidence pointers**: every checklist row carries `file:line`, a `TC-xxx` / `OBL-xxx` id, or `cmd: <rerunnable command>` | "Confirmed / compliant" empty assertions |
+| **Zero findings must be justified**: claiming zero findings requires at least three verifiable checks | Zero findings used as a way of saying "no risk this round" |
+
+Author identity is recorded when `case-design` / `execution-design` completes (`--author` or `QA_AUTHOR`);
+without it, a later review cannot prove the person changed. Template: [`assets/case-review-template.md`](assets/case-review-template.md).
+
+## What "done" means: 13 close-gates
+
+`./scripts/qa.sh can-close <feature>` evaluates them one by one and tells you which node to return to.
+
+| Gates | Subject |
+|---|---|
+| G1–G3 | Clause numbering completeness; every derived obligation covered; evidence signals (each verdict carries a payload, not just `PASS` + an id) |
+| G4–G6 | Case traceability; assertion field matrix; API evidence |
+| G7–G8 | Assertion strength (no `toBeTruthy`-style placeholders); negative controls prove a failure can actually go red |
+| G9–G10 | Assertion strength only decreases against the baseline, never increases; every HTTPRunner step carries a `${rt($response)}` performance assertion |
+| G11 | Lighthouse coverage: either `pages.<feature>.ts` or an explicit `LH_OPT_OUT` |
+| G12 | Visual HTML report: generated, fingerprinted against `result.md`, three-way count reconciliation, failure screenshots, publish link |
+| G13 | `## 人工发布检查` (human release checklist) when the profile is `release`: at least 3 items, each with a conclusion and evidence |
+
+Full rules: `tests/qa/_FLOW-GATES-GUIDE.md` and `.agents/skills/qa-skill/references/`.
+
+## Quick start
+
+### 1. Set up
+
+```bash
+git clone <this-repo> my-qa && cd my-qa
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r scripts/requirements.txt     # PyYAML only: needed by behavior-model and baseline
+```
+
+### 2. Look at a completed run
+
+```bash
+cd examples/rednote-lite && npm install && npm run dev   # API :4000, web :5173
+cd ../.. && ./scripts/qa.sh status rednote-lite          # ten nodes, all done
+./scripts/qa.sh can-close rednote-lite                   # Close gate: pass
+```
+
+The 23 cases were genuinely executed — 11 API (pytest) and 12 UI (Playwright). Execution reports and the
+behavior-snapshot diff live under `tests/qa/reports/rednote-lite/`.
+
+### 3. Inspect a static example (no services needed)
+
+```bash
+./scripts/qa.sh status demo-checkout                     # stops at case-review-execution, as designed
+python3 scripts/derive-obligations.py demo-checkout      # 17 obligations, coverage 17/17
+```
+
+`can-close demo-checkout` fails on purpose at that point — those error lines are the fastest way to learn what
+each gate watches.
+
+### 4. Start your own feature
+
+```bash
+cp qa.env.example qa.env                 # target site, accounts, API base URL
+./scripts/qa.sh init <feature>           # minimal metadata files; add --requirement-type technical if needed
+./scripts/qa.sh enter <feature> gap-analysis
+```
+
+`init` only fills in missing files and never overwrites; it changes no directory convention. So both
+"standalone repo" and "embedded in the repo under test" work — and you can skip `init` entirely and copy the
+skeletons in [`assets/`](assets/), because the gates only read artifact content.
+
+### 5. Run the checks before advancing
+
+```bash
+./scripts/qa.sh check-review <feature> case-review-design \
+  --artifact tests/qa/functional/<feature>/03-case-review-design.md --reviewer <id>
+./scripts/qa.sh lint-manifest tests/qa/functional/<feature>/04-execution-manifest.json
+./scripts/qa.sh lint-docs        # banned terms + every referenced repo path and link must exist
+```
+
+CI (`.github/workflows/qa.yml`) runs the same three checks on every push and pull request: doc lint,
+end-to-end self-test, and example consistency.
+
+After changing a gate or the state machine, run the end-to-end self-test before committing. It creates a
+synthetic feature, walks all ten nodes, injects counter-examples proving each gate really rejects, then cleans
+up (60 assertions):
+
+```bash
+python3 scripts/qa-flow-selftest.py            # full run
+python3 scripts/qa-flow-selftest.py --keep     # keep artifacts for debugging
+```
+
+## Integrating into an existing project
+
+Two shapes, both documented in `docs/INTEGRATION.md`:
+
+- **Embedded** — put this repo in a subdirectory (e.g. `qa/`) of the project under test, so implementation and
+  cases live in one repo.
+- **Sidecar** — this repo stays standalone and points at the target environment through `qa.env`, which suits
+  multi-repo projects.
+
+Either way you only supply: site URL and login, API base, a seed command (optional), and a report publish
+mechanism (optional).
+
+## Adapting to your stack
+
+The workflow is stack-agnostic; only these layers are swapped:
+
+| Location | Default | Replace when |
+|---|---|---|
+| `tests/e2e/` | Playwright + TS | Using Cypress/Selenium: replace this layer, keep the rest |
+| `tests/integration/` | HTTPRunner (`hrp`) | Using pytest/Postman: swap the runner and its lint |
+| `scripts/lint-*` | Generic rules with configurable thresholds | Adjust thresholds or disable the matching gate |
+| Report publishing | Not bound to anything | `QA_REPORT_UPLOAD=off` skips that layer entirely |
+
+## Requirements
+
+| Dependency | Needed when | Notes |
+|---|---|---|
+| bash, python3.9+ | Always | The state machine and gates are Python; `qa.sh` is a thin shell |
+| **PyYAML** (in a venv) | `behavior-model` / `baseline` nodes | System Python on macOS is externally managed; use a venv |
+| Node 20+ | Playwright / Lighthouse / `npx tsx` lint | First `npx` run downloads; pre-install in offline environments |
+| `hrp` (HTTPRunner) | Only for API automation | Can reach `automation` without it; only `execution` needs it |
+
+## Repository layout
+
+```
+AGENTS.md / CLAUDE.md       agent integration rules (Codex reads the first, Claude Code the second)
+qa.env.example              single config source (copy to qa.env, gitignored)
+.agents/skills/qa-skill/    rule layer: main SKILL + 9 sub-skills + reference contracts
+flows/qa/                   orchestration layer: per-node step prompts, flow scripts, artifact templates
+scripts/                    engine: qa.sh state machine and gates, report generators, lints, banned-terms.txt
+tests/qa/                   artifact layer: per-feature cases, reports, workflow state
+tests/integration/          API automation (HTTPRunner)
+tests/e2e/                  UI automation (Playwright)
+tests/performance/          Lighthouse performance monitoring
+knowledge/spec/             long-lived system knowledge (not per-feature output)
+product/prds/               requirement source: product/ or technical/
+design/                     design files and UX notes
+```
+
+## Where to read next
+
+| Document | Read it when |
+|---|---|
+| [`examples/README.md`](examples/README.md) | **First time here, start from this**: boot the example site, run a cycle against it, see which constraints bite |
+| [`CHANGELOG.md`](CHANGELOG.md) | You want to know which release introduced a gate, or whether the contract changed |
+| `docs/DEMO.md` | Five-minute walkthrough of the static example, with the real cause of seven common errors |
+| `docs/INTEGRATION.md` | Wiring this into an existing project, plus the config checklist |
+| `docs/MANIFEST.md` | Writing `04-execution-manifest.json`: field spec and seven error classes |
+| `docs/BEHAVIOR-MODEL.md` | Writing `00-behavior-model.yaml`: how to pick among the five control types |
+| `docs/RUNBOOK.md` | Human runbook: where a cycle starts, where it stops, how to debug |
+| `AGENTS.md` / `CLAUDE.md` | Complete rules for coding agents |
+| `flows/README.md` | Which instruction file covers which node |
+| `.agents/skills/qa-skill/SKILL.md` | Single entry point of the rule layer |
+
+## Templates
+
+Everything under `assets/` is a copy-ready skeleton; `assets/*.example.*` are complete versions that already
+pass the gates.
+
+| File | Node |
+|---|---|
+| `requirement-clauses-template.md` | Clause registry (`tests/qa/functional/<feature>/00-*.md`) |
+| `gap-analysis-product-template.md` | gap-analysis, product requirement |
+| `gap-analysis-technical-template.md` | gap-analysis, technical requirement (no PRD) |
+| `behavior-model-template.yaml` / `.example.yaml` | behavior-model |
+| `functional-cases-template.md` / `.example.md` | case-design (10-column case table) |
+| `manifest-template.json` / `.example.json` | execution-design |
+| `baseline-probes.example.yaml` | Behavior snapshot declarations |
+
+## Scope and license
+
+qa-flow is a standalone implementation: the state machine, artifact contracts and gate rules do not depend on
+any specific product. The only business content in the repo is the two fictional examples (`demo-checkout` and
+`examples/rednote-lite`), included to show what each artifact looks like — not a regression suite for you to run.
+
+MIT License.
