@@ -1,0 +1,107 @@
+# 行为模型模板 —— 把「需求里散落的约束」翻译成机器可派生的 obligation
+#
+# 怎么用：
+#   1) cp assets/behavior-model-template.yaml tests/qa/functional/<feature>/00-behavior-model.yaml
+#   2) 或者直接生成一份带注释的骨架：python3 scripts/derive-obligations.py <feature> --init
+#   3) 每写一个控件就跑一次：
+#        python3 scripts/derive-obligations.py <feature> --strict
+#      它会告诉你派生出多少条义务、哪些还没被用例覆盖。
+#
+# 硬规则（踩了就红）：
+#   - 只允许这些顶层键：feature / jira / controls / effect_chains / events /
+#     lifecycle_events / invariants / waivers / notes。写错键直接报错，不会静默忽略。
+#   - 每个 control 必须有 id 和 kind。
+#   - kind 只有 5 种：exclusive_enum / variant_set / toggle / number_input / capacity。
+#     缺槽位时人就会硬套别的类型，于是派生出假缺口 —— 而假缺口比没缺口更糟。
+#   - 新需求的用例必须**直接写 OBL-id**（写在用例行的「对应用户故事」列），
+#     matches 关键词规则只用于给存量需求补建模型。
+
+feature: <feature>
+
+controls:
+  # ---- 1. 互斥枚举：N 个档位 + 档位之间的切换 ----
+  # 派生：N 个「某档位下行为正确」+ 转换边。
+  # 转换边是最容易漏的一类：单看每一档都对，切换之后行为没跟着变。
+  - id: <mode>
+    name: <中文名>
+    kind: exclusive_enum
+    values: [a, b, c]
+    transitions: representative    # full = N×(N-1) 全排；representative = 每值各当一次源/目标
+    value_labels:
+      a: <UI 上的文案 A>
+      b: <UI 上的文案 B>
+      c: <UI 上的文案 C>
+    matches:
+      transition_behavior: true    # 转换边必须验行为，只验 UI 展开/收起不算
+
+  # ---- 2. 独立变体：N 种互相独立的形态，彼此之间没有「切换」语义 ----
+  # 例：5 种文件格式、3 种货币、4 种承运商格式。
+  # 不要用 exclusive_enum 表达它 —— 那会凭空派生出 N×(N-1) 条转换边（实测 7 条假缺口）。
+  - id: <format>
+    name: <中文名>
+    kind: variant_set
+    values: [v1, v2, v3]
+    value_labels:
+      v1: <文案 1>
+      v2: <文案 2>
+      v3: <文案 3>
+
+  # ---- 3. 开关：on / off / persist 三条 ----
+  - id: <toggle_name>
+    name: <中文名>
+    kind: toggle
+    default: off
+
+  # ---- 4. 数值输入：双向边界 + 非法输入 ----
+  # 派生：下界可用 / 小于下界被拒 / 上界可用 / 大于上界被拒 / 非数字被拒 / 空值被拒。
+  # 上下界都会派生 —— 「只验下界」是历史上反复漏测的形状。
+  - id: <number_name>
+    name: <中文名>
+    kind: number_input
+    domain:
+      min: 1
+      max: 100
+    # source: derived   # 这个数不是用户输入的（如「文件行数」），跳过「非数字/空值」两条
+
+  # ---- 5. 容量上限：至上限可用 / 超限前端拦 / 超限后端拒 ----
+  # 前端置灰 ≠ 后端拦住，所以必须分别派生。
+  - id: <capacity_name>
+    name: <中文名>
+    kind: capacity
+    limit: 15
+    limit_source: backend         # 前端拦截点必须等于后端实际上限
+
+# ---- 生效链路：配置改完，运行时行为真的变了吗 ----
+# 「落库正确 ≠ 行为正确」。配置读模型完全正确、运行时行为不变，是最贵的一类 bug。
+# effect_chains:
+#   - control: <mode>
+#     path: [admin_ui, <store>, <worker>]     # 配置从哪进、存在哪、谁消费
+#     cache: [<worker_in_memory>]             # 有缓存层就写，会额外派生「缓存失效」义务
+
+# ---- 可订阅事件：订阅→收到 / 未订阅→收不到，双向都要 ----
+# 只验「订阅了能收到」是不够的：漏推和多推都是缺陷。
+# events:
+#   - id: <event_id>
+#     name: <中文名>
+
+# ---- 生命周期事件：只是「会发生」，不存在「未订阅」 ----
+# 例：文件被导入并归档、解析失败并隔离。硬套 events 会派生出假的「未订阅→收不到」。
+# lifecycle_events:
+#   - id: <lifecycle_id>
+#     name: <中文名>
+
+# ---- 不变式：任何路径都不允许被打破的硬约束，每条派生 1 条义务 ----
+invariants:
+  - id: CON-<short_name>
+    text: <一句话说清约束，例如「订单金额不得为负，且 金额 = 小计 − 实际抵扣」>
+
+# ---- 豁免：这轮不做，必须说清为什么、谁批的、什么时候补 ----
+# 拒测式理由（「做不了」「无」）和过短的理由会被直接拒。
+waivers: []
+# - obligation: OBL-<control>-<suffix>
+#   reason: <阻塞原因 + 何时补，例：依赖的第三方沙箱 2026-12 才开放，开放后补>
+#   approved_by: <人名或角色>
+#   date: <YYYY-MM-DD>
+
+notes: |
+  <这个模型的边界：哪些行为不在模型里、为什么>。

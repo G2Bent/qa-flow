@@ -1,0 +1,88 @@
+{
+  "_README": "manifest 模板：把 <> 里的内容换成你自己的，删掉所有 _ 开头的说明键。填完跑 `scripts/qa.sh lint-manifest <path>` 自检，报错信息会直接指出哪条规则没过。字段规格见 docs/MANIFEST.md，可跑的完整示例见 assets/manifest.example.json。",
+
+  "feature": "<feature 名，和 tests/qa/functional/<feature>/ 目录一致>",
+
+  "_default_profile_说明": "只能是 full。quick 只用于开发期快反馈，release 是 full + 人工发布检查。",
+  "default_profile": "full",
+
+  "_profiles_说明": "profile 名可自定义，但必须有一个叫 full。值是「这次执行包含哪些自动化文件」，给人和报告看的执行清单。",
+  "profiles": {
+    "full": {
+      "playwright": ["tests/e2e/specs/<feature>/<name>.spec.ts"],
+      "httprunner": ["tests/integration/adapter/<name>.yml"]
+    },
+    "quick": {
+      "playwright": ["tests/e2e/specs/<feature>/<name>.spec.ts"]
+    }
+  },
+
+  "_scope_说明": "frontend=true 时 manifest 里必须至少出现一个 Playwright 文件；backend=true 时必须至少一个 HTTPRunner 文件。只测前端就删掉 backend。",
+  "scope": {
+    "frontend": true,
+    "backend": true
+  },
+
+  "_functional_cases_说明": "一条 = 一条功能用例。execution_type 用子串匹配：playwright / httprunner / pytest / manual 任一种都能识别，写 manual 表示人工执行。playwright 用例建议带 spec_file（只写文件名，会在 tests/e2e/specs/<feature>/ 及 live/boundary 子目录里找）。",
+  "functional_cases": [
+    {
+      "case_id": "TC-<FEATURE>-001",
+      "title": "<用例标题，和用例表保持一致>",
+      "priority": "P0",
+      "execution_type": "playwright",
+      "spec_file": "<name>.spec.ts"
+    },
+    {
+      "case_id": "TC-<FEATURE>-002",
+      "title": "<接口用例标题>",
+      "priority": "P1",
+      "execution_type": "httprunner"
+    }
+  ],
+
+  "_api_cases_说明": "接口用例清单。must_automate=true 的，必须至少有一行 field_matrix 的 covered_by_api_case 指向它，否则报错——这是防「声明要自动化、实际没人做」。",
+  "api_cases": [
+    {
+      "api_case_id": "TC-<FEATURE>-002",
+      "endpoint": "POST /api/<path>",
+      "must_automate": true,
+      "notes": "<这条用例守的是什么契约>"
+    }
+  ],
+
+  "_field_matrix_说明": "字段覆盖矩阵：每个要断言的字段一行。status 只能是 covered / manual / blocked。covered 必须给 covered_by_api_case + file + locator，且 file 里必须真的出现 field_path（允许按 . [ ] 分段命中）。blocked 必须给 blocked_reason。这一条最容易踩：field_path 不是描述，是「断言必须指向的字段路径」。",
+  "field_matrix": [
+    {
+      "endpoint": "POST /api/<path>",
+      "field_path": "body.data.<field>",
+      "data_type": "string",
+      "priority": "P0",
+      "status": "covered",
+      "covered_by_api_case": "TC-<FEATURE>-002",
+      "file": "tests/integration/adapter/<name>.yml",
+      "locator": "json.data.<field>"
+    },
+    {
+      "endpoint": "POST /api/<path>",
+      "field_path": "body.data.<unknown_field>",
+      "data_type": "boolean",
+      "priority": "P2",
+      "status": "blocked",
+      "blocked_reason": "<为什么这轮不覆盖：范围外 / 契约未定 / 依赖未就绪>"
+    }
+  ],
+
+  "_automation_files_说明": "自动化文件 -> 用例的映射，报告和覆盖率对账都用它。type 写 playwright 或 httprunner。",
+  "automation_files": [
+    {
+      "file": "tests/e2e/specs/<feature>/<name>.spec.ts",
+      "type": "playwright",
+      "cases": ["TC-<FEATURE>-001"]
+    },
+    {
+      "file": "tests/integration/adapter/<name>.yml",
+      "type": "httprunner",
+      "cases": ["TC-<FEATURE>-002"]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# Assertion-strength lint runtime config
+#
+# Governs how `scripts/lint-spec-assertions.ts` interacts with `qa.sh can-close`
+# and other QA gates. Rules themselves are defined in `assertion-strength.md` §4.
+
+# ---------------------------------------------------------------------------
+# mode — global enforcement strength
+# ---------------------------------------------------------------------------
+# warn-only : print violations, never block close-gate (default during migration)
+# strict    : any *new* error vs baseline → close-gate rejects
+# off       : skip lint entirely (emergency only — leaves a paper trail in close-gate log)
+mode: strict
+
+# ---------------------------------------------------------------------------
+# baseline — point-in-time snapshot used for "no new violations" diff
+# ---------------------------------------------------------------------------
+# Path is resolved relative to repo root.
+# Generated/updated by `scripts/lint-spec-assertions.ts --update-baseline`.
+baseline_path: .agents/skills/qa-skill/references/core/assertion-strength-baseline.json
+
+# ---------------------------------------------------------------------------
+# rule_overrides — per-rule severity override (optional)
+# ---------------------------------------------------------------------------
+# Use to demote a too-noisy warn to off, or promote a stable rule to error.
+# Acceptable values: error | warn | off
+rule_overrides: {}
+  # Example:
+  # F1: error    # vacuous-constant always blocks regardless of mode
+  # F12: off     # temporarily disable < 2 expect check

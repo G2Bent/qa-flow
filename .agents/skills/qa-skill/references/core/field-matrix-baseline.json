@@ -1,0 +1,4 @@
+{
+  "_why": "F-MATRIX 门禁的存量基线：field_matrix 的 field_path 是「用例→字段→文件→locator」机器可读契约，开启严格校验时存量不达标项记在这里，只卡新增、只能单调减少。模板态为空。",
+  "baseline": {}
+}

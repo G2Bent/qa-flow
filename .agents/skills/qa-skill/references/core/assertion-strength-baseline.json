@@ -1,0 +1,11 @@
+{
+  "generated_at": null,
+  "summary": {
+    "files_scanned": 0,
+    "total_violations": 0,
+    "errors": 0,
+    "warnings": 0
+  },
+  "fingerprints": [],
+  "_note": "断言强度 lint 的存量基线。首次在你的项目里跑 lint 后，把 `--write-baseline` 产出的内容覆盖到这里；存量不阻断，只卡新增，且只能单调减少。"
+}

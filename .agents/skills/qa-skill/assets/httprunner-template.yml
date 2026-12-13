@@ -1,0 +1,103 @@
+# Summary: <brief summary of the end-to-end API flow>
+# Description: <what business behavior is being verified, what is created/read/updated/deleted, and which key rules must hold>
+# User Flow:
+#   1. <describe step 1 in business language>
+#   2. <describe step 2 in business language>
+#   3. <describe step 3 in business language>
+# Data Lifecycle:
+#   Setup -> Action -> Assert -> Cleanup
+config:
+  name: "<business flow>"
+  base_url: "${ENV(base_url)}"
+  verify: false
+  headers:
+    Content-Type: "application/json"
+    Authorization: "Bearer ${ENV(auth_token)}"
+  variables:
+    expected_status: 200
+    entity_id: ""
+    query_keyword: ""
+    expected_deleted_status: 404
+    expected_order_status: ""
+    expected_payment_status: ""
+    expected_fulfillment_status: ""
+    cleanup_enabled: true
+    random_suffix: "${gen_random_string(6)}"
+
+teststeps:
+  # Step Summary: 准备测试数据
+  # Step Description: 创建唯一测试数据，并提取后续步骤复用的关键标识，如 entity_id、query_keyword 或 tracking_no。
+  - name: "setup test data"
+    request:
+      method: POST
+      url: "/api/<setup-resource>"
+      params: {}
+      headers: {}
+      json: {}
+    extract:
+      entity_id: "body.data.id"
+      query_keyword: "body.data.id"
+    validate:
+      - eq: ["status_code", "$expected_status"]
+
+  # Step Summary: 等待或查询对象进入目标系统
+  # Step Description: 确认测试数据已经进入后续业务链路，避免因同步延迟导致误报。
+  - name: "wait or fetch entity"
+    request:
+      method: GET
+      url: "/api/<resource>"
+      params: {}
+      headers: {}
+      json: {}
+    validate:
+      - eq: ["status_code", 200]
+      - contains: ["body.data.items[*].id", "${entity_id}"]
+
+  # Step Summary: 执行业务动作
+  # Step Description: 执行筛选、搜索、更新或其他用户动作对应的接口步骤，验证动作本身可成功进入业务流。
+  - name: "perform target action"
+    request:
+      method: GET
+      url: "/api/<resource>"
+      params: {}
+      headers: {}
+      json: {}
+    validate:
+      - eq: ["status_code", 200]
+
+  # Step Summary: 校验全量业务结果
+  # Step Description: 校验对象从生成到当前状态的关键字段，而不是只校验单字段存在。
+  - name: "assert full entity payload"
+    request:
+      method: GET
+      url: "/api/<resource>"
+      params: {}
+      headers: {}
+      json: {}
+    validate:
+      - eq: ["status_code", 200]
+      - eq: ["body.data.items[0].id", "${entity_id}"]
+
+  # Step Summary: 清理测试数据
+  # Step Description: 删除当前用例生成的数据，避免污染环境。无论主流程是否失败，最终实现都应保证 cleanup 会执行。
+  - name: "cleanup test data"
+    request:
+      method: DELETE
+      url: "/api/<resource>/${entity_id}"
+      params: {}
+      headers: {}
+      json: {}
+    validate:
+      - eq: ["status_code", 200]
+
+  # Step Summary: 校验清理结果
+  # Step Description: 再次查询确认该数据已不存在，避免自动化残留影响后续执行。
+  - name: "verify cleanup result"
+    request:
+      method: GET
+      url: "/api/<resource>/${entity_id}"
+      params: {}
+      headers: {}
+      json: {}
+    validate:
+      - eq: ["status_code", "${expected_deleted_status}"]

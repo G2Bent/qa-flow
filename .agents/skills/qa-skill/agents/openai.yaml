@@ -1,0 +1,7 @@
+interface:
+  display_name: "QA Skill"
+  short_description: "Manage QA gates, coverage, and release assessment"
+  default_prompt: "使用 $qa-skill 先做 QA Gate 和阶段判断；进入节点前先运行 scripts/qa.sh enter，节点产物完成后运行 scripts/qa.sh complete，开发前输出功能测试用例、风险和不覆盖项，开发后再输出接口测试用例、自动化映射、Playwright / HTTPRunner 执行清单，并在最终收口前运行 scripts/qa.sh can-close。"
+
+policy:
+  allow_implicit_invocation: true

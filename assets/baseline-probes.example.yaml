@@ -1,0 +1,36 @@
+# 行为快照 probe 声明（demo-checkout）
+#
+# 用途：开发前抓一次 (capture --label before)，开发后再抓一次并 diff。
+# 目标不是「断言应该怎样」，而是「需求没说要变的，就必须一模一样」——
+# 这是唯一对「没想到的行为」也有效的漏测兜底。
+#
+# 用法：
+#   python3 scripts/baseline.py capture demo-checkout --label before --include-mutating
+#   python3 scripts/baseline.py capture demo-checkout --label after --include-mutating
+#   python3 scripts/baseline.py diff demo-checkout --from before --to after
+#
+# 说明：demo 的 probe 指向本地示例服务，未起服务时快照为空，diff 仍然成立。
+
+vars:
+  base_url: http://localhost:3000
+
+probes:
+  - id: coupon-apply-valid
+    desc: 有效券抵扣结果（折扣金额、是否应用、订单总额）
+    cmd: "curl -s -X POST \"{base_url}/api/coupon/apply\" -H 'Content-Type: application/json' -d '{\"code\":\"SAVE20\",\"subtotal\":100}'"
+    extract: data.coupon
+    mutating: false
+
+  - id: coupon-apply-expired
+    desc: 过期券拒绝后的返回形状（含 applied 与 error 结构）
+    cmd: "curl -s -X POST \"{base_url}/api/coupon/apply\" -H 'Content-Type: application/json' -d '{\"code\":\"EXPIRED01\",\"subtotal\":100}'"
+    extract: data.coupon
+    mutating: false
+
+  - id: coupon-config-reject-above-max
+    desc: 面额 501 时后端拒绝的 HTTP 状态（前端置灰不等于后端拦住）
+    cmd: "curl -s -o /dev/null -w '%{http_code}' -X POST \"{base_url}/api/coupon/config\" -H 'Content-Type: application/json' -d '{\"amount\":501}'"
+    mutating: true
+
+# 允许变化的 probe（本轮需求明确要改的部分），diff 时放行
+expected_changes: []

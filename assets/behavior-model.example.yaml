@@ -1,0 +1,42 @@
+# 行为模型：结算页优惠码
+# 作用：把「需求里散落的约束」翻译成机器可派生的 obligation 集合。
+# 写法参考：assets/behavior-model-template.yaml
+feature: demo-checkout
+
+# ---- 控件 1：优惠码状态（互斥枚举）----
+controls:
+  - id: coupon_state
+    name: 优惠码状态
+    kind: exclusive_enum
+    values: [none, applied, expired]
+    value_labels:
+      none: 未填/未提交
+      applied: 有效券已应用
+      expired: 过期券被拒绝
+    transitions: representative   # 只派生代表性迁移，不全排列
+    source: AC-01, AC-02
+
+  # ---- 控件 2：自动应用开关（布尔）----
+  - id: auto_apply
+    name: 自动应用优惠开关
+    kind: toggle
+    source: AC-05
+
+  # ---- 控件 3：券面额输入框（数值输入，有输入域边界）----
+  - id: coupon_amount
+    name: 券面额输入框（元）
+    kind: number_input
+    domain:
+      min: 1
+      max: 500
+    source: AC-01, AC-04
+
+# ---- 不变式：任何路径都不允许被打破的约束 ----
+invariants:
+  - id: CON-01
+    text: 订单金额不得为负数，且 订单金额 = 小计 − 实际抵扣额
+  - id: CON-02
+    text: 实际抵扣额 = min(券面额, 小计, 30)，三条上限任一命中都不能越界
+
+notes: |
+  Demo 模型，用于验证 derive-obligations 能派生 obligation 并驱动用例覆盖。
