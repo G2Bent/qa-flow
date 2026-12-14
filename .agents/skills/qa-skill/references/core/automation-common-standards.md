@@ -1,78 +1,86 @@
-# 自动化公共标准
+# Automation common standards
 
-## §1 总则
+## §1 General
 
-本文件定义所有自动化资产（Playwright、HTTPRunner）的公共质量标准。
-`qa.sh` 门禁以本文件为判定依据。
+This file defines the shared quality bar for every automation asset (Playwright and HTTPRunner).
+The `qa.sh` gates judge against this file.
 
-## §1.1 第一性原则：测试断言以用例设计为真值
+## §1.1 First principle: the case design is the source of truth for assertions
 
-**测试断言永远来自用例设计（catalog），不是来自接口 / 前端实现今天碰巧返回什么。**
+**Assertions always come from the case design (the catalog), never from whatever the API or the frontend
+happens to return today.**
 
-- ✅ 用例设计 = catalog 字段值 = 测试断言；三者一致是默认期望
-- ✅ 实现偏离设计 → 测试失败 → 真 bug（失败本身就是测试的功能）
-- ❌ "接口返回 X 所以断言 X" / "前端渲染 Y 所以断言 Y"——这是实现驱动断言，禁止
-- ❌ FE/BE 暂时没实现就先断言它当下的样子——必须保持 RED 作为 bug_sentinel
+- ✅ case design = catalog field value = test assertion; agreement across the three is the default expectation
+- ✅ implementation diverges from the design → the test fails → a real bug (failing is the test doing its job)
+- ❌ "the API returns X so assert X" / "the frontend renders Y so assert Y" — implementation-driven assertions, forbidden
+- ❌ when FE/BE is not ready, assert how it looks today — stay RED as a bug_sentinel
 
-完整规则、catalog `displayXxx` 设计、HTTPRunner / Playwright 各自负责的 catalog 字段类型、"display-only 用例不应写 HTTPRunner"等边界，详见 [`../catalog-management.md` §0](../catalog-management.md)。本节仅作交叉提示。
+Full rules, catalog `displayXxx` design, which catalog field types HTTPRunner and Playwright each own, and
+the boundary "a display-only case should not be written in HTTPRunner" live in
+[`../catalog-management.md` §0](../catalog-management.md). This section is only a cross-reference.
 
-冲突时，**§1.1 优先于其他所有断言强度规则**。R0-R4、Filter 值选择、模板 DRY 等都是在"用例设计真值已确定"的前提下规范"怎么写得稳"，不能反过来允许"因实现限制就降级断言"。
+On conflict, **§1.1 outranks every other assertion-strength rule**. R0–R4, filter value selection and the
+template DRY ban regulate "how to write it stably" *after* the case-design truth is settled; they never
+license "degrade the assertion because the implementation is limited".
 
-## §2 HTTPRunner 断言深度
+## §2 HTTPRunner assertion depth
 
-见 `qa-automation` SKILL.md §HTTPRunner 断言深度要求。
+See `qa-automation` SKILL.md §minimum assertion depth for HTTPRunner teststeps.
 
-## §3 Playwright 断言标准
+## §3 Playwright assertion standard
 
-### §3.1 基本断言
+### §3.1 Basic assertions
 
-- 断言面向用户可观察结果
-- 主流程至少覆盖：页面可达、关键操作、结果落地
+- assert user-observable results
+- a main flow covers at least: the page is reachable, the key action, the result landing
 
-### §3.2 数据交互型 Case 网络契约断言
+### §3.2 Network-contract assertions for data-interaction cases
 
-#### §3.2.1 定义与适用范围
+#### §3.2.1 Definition and scope
 
-**数据交互型 Case** 指执行后会改变页面数据内容的操作：
+**A data-interaction case** is an action that changes the page's data content:
 
-- 筛选（filter）
-- 搜索（search）
-- 视图切换（view/tab switch）
-- 排序（sort）
-- 删除（delete）
-- 导出（export）
-- 创建（create）
-- 更新（update）
-- 同步（sync）
+- filter
+- search
+- view / tab switch
+- sort
+- delete
+- export
+- create
+- update
+- sync
 
-**两种实现形态，断言路径不同（关键）：**
+**Two implementations, two assertion paths (this is the key):**
 
-| 形态 | 特征 | 断言归属 |
+| Shape | Trait | Assertion family |
 |---|---|---|
-| **服务端（server-side）** | 每次操作发一次后端/GraphQL 请求，结果集由后端返回 | 走 **R1–R4**（网络契约断言） |
-| **客户端（client-side）** | 一次拉全量后，筛选/搜索/排序/分页在浏览器内完成（**操作时不发请求**） | 走 **R5**（DOM 结果集不变式断言） |
+| **server-side** | every action fires a backend/GraphQL request, the result set comes from the backend | **R1–R4** (network-contract assertions) |
+| **client-side** | one bulk fetch, then filter/search/sort/pagination happen in the browser (**no request per action**) | **R5** (result-set invariant assertion) |
 
-> ⚠️ **不要假设"数据交互 = 网络往返"。** 客户端方案（如 PRD 明确"一次拉全量、浏览器内处理"）操作时**没有网络请求**，R0–R4 全部不触发 → 若没有 R5，断言就只剩"控件存在"，会漏掉"筛选/搜索结果集到底对不对"——这正是 location 列表筛选/搜索整组用例只验 UI 存在、没验结果的根因。**每条数据交互型 case 必须明确属于哪种形态，并满足对应规则（见 §3.2.3b 二选一闸）。**
+> ⚠️ **Do not assume "data interaction = a network round trip".** A client-side design (PRD explicitly says
+> "fetch once, process in the browser") fires **no request** per action, so R0–R4 never trigger → without R5
+> the assertion degrades to "the control exists", and "is the filtered/searched result set actually right" is
+> never checked — exactly the root cause of a location-list filter/search suite that only verified UI presence.
 
-#### §3.2.2 P0 数据交互型三件套（强制）
+#### §3.2.2 The P0 data-interaction triad (mandatory)
 
-P0 优先级的数据交互型 Playwright test 必须同时包含：
+A P0 data-interaction Playwright test must contain all three:
 
-1. **正向断言**：验证操作后预期数据可见
-2. **负向断言**：验证操作后非预期数据不可见或数量变化
-3. **网络契约断言**：验证 GraphQL 请求参数正确 **且** 响应数据符合条件
+1. **positive assertion**: after the action, the expected data is visible
+2. **negative assertion**: after the action, unexpected data is invisible or the count changed
+3. **network-contract assertion**: the GraphQL request parameters are correct **and** the response data meets the condition
 
-#### §3.2.3 有效网络契约断言的判定标准
+#### §3.2.3 What counts as a valid network-contract assertion
 
-以下条件 **全部满足** 才算有效：
+Everything below must hold:
 
-**规则 R1 — 禁止空 catch 吞掉网络断言**
+**Rule R1 — no empty catch swallowing a network assertion**
 
-`waitForRequest` / `waitForResponse` 的 await **不得**被空 `catch` 或仅含注释的 `catch` 包裹。
-空 catch 会把"服务端根本没收到请求"这个 bug 伪装成测试通过。
+The await of `waitForRequest` / `waitForResponse` **must not** be wrapped in an empty `catch` or a
+comment-only `catch`. An empty catch disguises "the server never received the request" as a pass.
 
 ```typescript
-// WRONG — 空 catch 吞掉了"没发请求"的失败
+// WRONG — the empty catch hides the "no request fired" failure
 try {
   const response = await responsePromise
   expect(response.status()).toBe(200)
@@ -80,7 +88,7 @@ try {
   // client-side only
 }
 
-// WRONG — catch 里只有注释
+// WRONG — a catch that only holds a comment
 try {
   const response = await responsePromise
 } catch (e) {
@@ -89,12 +97,12 @@ try {
 ```
 
 ```typescript
-// CORRECT — 直接 await，超时即失败
+// CORRECT — await directly; a timeout fails
 const response = await responsePromise
 ```
 
 ```typescript
-// CORRECT — catch 里有显式的 test.fail 或 test.skip
+// CORRECT — an explicit test.fail or test.skip inside the catch
 try {
   const response = await responsePromise
 } catch {
@@ -102,19 +110,19 @@ try {
 }
 ```
 
-**规则 R2 — 必须断言请求参数或响应数据**
+**Rule R2 — assert the request parameters or the response data**
 
-仅检查 `response.status() === 200` 不算有效断言。必须至少做到以下之一：
+Checking only `response.status() === 200` is not an assertion. Do at least one of:
 
-- 断言请求 body 包含预期参数：`expect(request.postDataJSON().query).toContain('filter')`
-- 断言响应 body 的数据符合条件：`expect(order.fulfillmentStatus).toBe('unfulfilled')`
+- assert the request body carries the expected parameters: `expect(request.postDataJSON().query).toContain('filter')`
+- assert the response body matches the condition: `expect(order.fulfillmentStatus).toBe('unfulfilled')`
 
 ```typescript
-// WRONG — 只检查 status code
+// WRONG — status code only
 const response = await responsePromise
 expect(response.status()).toBe(200)
 
-// CORRECT — 检查响应数据
+// CORRECT — assert the response data
 const response = await responsePromise
 const json = await response.json()
 const orders = json.data.orders.orders
@@ -124,67 +132,76 @@ for (const order of orders) {
 }
 ```
 
-**规则 R3 — 弱断言不替代数据正确性断言**
+**Rule R3 — weak assertions never stand in for data correctness**
 
-以下断言不能作为数据正确性的依据：
+These assertions cannot carry data correctness:
 
-| 弱断言 | 问题 |
-|--------|------|
-| `countAfter <= countBefore` | 数据没变时恒成立 |
-| `expect(searchInput).toHaveValue(v)` | 只证明输入框有值，不证明数据被过滤 |
-| `expect(tab).toContainClass('active')` | 只证明 CSS 变了，不证明数据变了 |
-| `if (count > 0) { expect(...) }` | count = 0 时直接跳过了核心断言 |
-| `if (count >= N) { ...核心断言... }`（无 `else` / `test.fail`） | 选择器未命中时断言被条件短路，测试永远 vacuously pass |
-| `await locator.isVisible({ timeout }).catch(() => false)` 作为核心断言的唯一守卫 | 超时即被吞掉，命中与否都不会 failing |
-| `expect(text.length).toBeGreaterThan(0)` 作为"顺序 / 相等 / 包含"类业务断言的替代 | 只证明"有字"，没证明"对" |
+| Weak assertion | Problem |
+|--------|---------|
+| `countAfter <= countBefore` | vacuously true when nothing changed |
+| `expect(searchInput).toHaveValue(v)` | proves the input holds a value, not that data was filtered |
+| `expect(tab).toContainClass('active')` | proves CSS changed, not data |
+| `if (count > 0) { expect(...) }` | count = 0 skips the core assertion entirely |
+| `if (count >= N) { ...core assertion... }` (without `else` / `test.fail`) | a missed selector short-circuits the assertion; the test passes vacuously forever |
+| `await locator.isVisible({ timeout }).catch(() => false)` as the only guard of a core assertion | a timeout is swallowed; hit or miss, nothing fails |
+| `expect(text.length).toBeGreaterThan(0)` instead of an order / equality / containment assertion | proves "there is text", not that it is right |
 
-**规则 R4 — 断言必须有硬失败路径**
+**Rule R4 — assertions need a hard failure path**
 
-核心断言（网络契约断言 + 业务结果断言）必须在选择器命中为 0、响应为空、元素不可见等反例情况下**硬失败**，不得被以下任一模式吞掉：
+Core assertions (network contract plus business result) must **hard-fail** when a selector matches nothing,
+a response is empty or an element is invisible; none of these patterns may swallow that:
 
-1. 被 `if (count >= N)` / `if (element).isVisible()` 等条件包裹，且条件不成立时**没有 `test.fail()` / `throw` / `expect().toXxx()` 的替代断言**
-2. 被 `.catch(() => false)` / `.catch(() => undefined)` 吞掉
-3. 仅存在"存在即 OK"的次级断言（`expect(x.length).toBeGreaterThan(0)`），不存在与 test title 语义一致的主断言
+1. wrapped in `if (count >= N)` / `if (element).isVisible()` with **no `test.fail()` / `throw` / alternative `expect().toXxx()`** in the false branch
+2. swallowed by `.catch(() => false)` / `.catch(() => undefined)`
+3. only a secondary "exists so it is fine" assertion (`expect(x.length).toBeGreaterThan(0)`) with no primary assertion matching the test title
 
-判定口径：**如果把被测实现改成一个恒返回空状态的 stub，测试仍然通过，则该测试违反 R4。**
+Judgment: **if the implementation is replaced by a stub that always returns an empty state and the test still
+passes, the test violates R4.**
 
-**规则 R5 — 客户端数据交互必须断言「结果集不变式」**
+**Rule R5 — client-side data interaction must assert a result-set invariant**
 
-当数据交互是**客户端方案**（操作时不发网络请求，R1–R4 不适用）时，**不得**只断言"控件存在"（`toBeVisible()` on filter/search/tab 控件）或"某一条已知行出现/消失"。必须对**操作后的可见结果集**断言**不变式**：
+When the interaction is **client-side** (no request per action, so R1–R4 do not apply), asserting only that
+"the control exists" (`toBeVisible()` on the filter/search/tab widget) or that "one known row appears or
+disappears" is **not allowed**. Assert an **invariant over the visible result set** after the action:
 
-- **正向不变式**：筛选/搜索/切 tab 后，**当前可见的每一行都满足该条件**（不是只看自己塞的那条 fixture）。例如 Warehouse tab → 读每个可见行的 Type 列，断言**全部** = Warehouse；搜 "wareh" → 断言**每个可见行**的 name/address 都含该子串。
-- **非空守卫**：必须先断言 `可见行数 ≥ 1`（正向场景），否则"所有行都满足"在 0 行时 **vacuously pass** —— 等同 R4 反例。
-- **负向场景**：无匹配时断言空态 / 0 行（如搜不存在关键词 → empty state）。
-- **AND/OR 语义**：多条件组合时断言每个可见行同时满足（AND）或命中其一（OR）。
+- **positive invariant**: after filtering / searching / switching tabs, **every currently visible row satisfies the condition** (not just the fixture you inserted). E.g. the Warehouse tab → read each visible row's Type column and assert **all** equal Warehouse; searching "wareh" → assert **every visible row's** name/address contains that substring
+- **non-empty guard**: first assert `visible rows ≥ 1` (positive scenario), otherwise "all rows satisfy" is **vacuously true over zero rows** — the same hole as R4
+- **negative scenario**: when nothing matches, assert the empty state / 0 rows (searching a non-existent keyword → empty state)
+- **AND/OR semantics**: with multiple conditions, assert every visible row satisfies all of them (AND) or at least one (OR)
 
 ```typescript
-// WRONG — 只验控件存在（location 列表筛选的原始漏洞）
+// WRONG — only proves the control exists (the original hole in location-list filtering)
 await expect(page.getByRole('menuitem', { name: 'Capability' })).toBeVisible()
 
-// WRONG — 只验"我塞的那条在/不在"（单 fixture 存在性，漏掉"其余行是否被正确过滤"）
+// WRONG — only proves "the row I inserted is there" (single-fixture presence; whether the rest were filtered is untested)
 await expect(page.getByText(myFixtureName)).toBeVisible()
 
-// CORRECT — 结果集不变式：每个可见行都满足，且至少 1 行
+// CORRECT — result-set invariant: every visible row satisfies it, and there is at least one row
 const rows = await visibleRows(page)
-expect(rows.length, '结果非空（防 vacuous）').toBeGreaterThan(0)
-for (const r of rows) expect(await typeCell(r), 'Warehouse tab 下每行 Type').toBe('Warehouse')
+expect(rows.length, 'result set is non-empty (anti-vacuous)').toBeGreaterThan(0)
+for (const r of rows) expect(await typeCell(r), 'Type of every row on the Warehouse tab').toBe('Warehouse')
 ```
 
-> 判定口径（与 R4 同源）：**如果把筛选/搜索实现改成"什么都不过滤、原样返回全量"，测试仍然通过，则该测试违反 R5。** 只验控件存在 / 单 fixture 存在性 都会在这个 stub 下仍通过。
+> Judgment (same origin as R4): **if the filter/search implementation is changed to a stub that filters
+> nothing and returns everything, and the test still passes, the test violates R5.** Checking only that a
+> control exists, or that one fixture row exists, still passes under that stub.
 
-#### §3.2.3b 二选一覆盖闸（R2 ∨ R5，强制）
+#### §3.2.3b Either-or coverage gate (R2 ∨ R5, mandatory)
 
-每条 **P0/P1 数据交互型 case** 必须满足 **R2（服务端网络契约断言）或 R5（客户端结果集不变式断言）之一**：
+Every **P0/P1 data-interaction case** must satisfy **R2 (server-side network-contract assertion) or R5
+(client-side result-set invariant)**:
 
-- 服务端形态 → R1–R4（其中 R2 为结果断言核心）
-- 客户端形态 → R5
-- **两者都没有**（即只验了控件存在 / CSS 变化 / 单条存在性）→ **门禁拒绝**
+- server-side → R1–R4 (R2 being the core result assertion)
+- client-side → R5
+- **neither** (only control presence / CSS change / single-row existence) → **the gate refuses**
 
-> 这是堵住 location 这类漏洞的关键闸：以前 R0–R4 只在有网络请求时触发，客户端筛选无请求 → 整组从缝里漏过去。二选一闸保证「无论服务端还是客户端，结果集都必须被断言」。
+> This is the gate that closes the location-style hole: R0–R4 used to trigger only when a request fired, so a
+> client-side filter escaped the whole family. The either-or gate guarantees the result set is asserted
+> whether it is server-side or client-side.
 
-#### §3.2.4 推荐模式
+#### §3.2.4 Recommended patterns
 
-**搜索**
+**Search**
 
 ```typescript
 const [request, response] = await Promise.all([
@@ -197,20 +214,22 @@ const [request, response] = await Promise.all([
   searchInput.press('Enter'),
 ])
 
-// 验证请求参数
+// verify the request parameters
 const body = request.postDataJSON()
-expect(body.query).toContain('search')  // 或 toContain 具体 filter 变量
+expect(body.query).toContain('search')  // or toContain a specific filter variable
 
-// 验证响应数据
+// verify the response data
 const json = await response.json()
 const orders = json.data.orders.orders
 expect(orders.length).toBeGreaterThan(0)
 expect(orders.every(o => o.name.includes(searchTerm))).toBe(true)
 ```
 
-> 注：这里用 `'/graphql'` 是默认约定。若你的项目把 GraphQL 挂在别的路径（`GRAPHQL_BFF_PATH`）或由网关托管（`GRAPHQL_FALLBACK_URL`），按 `qa.env` 配置即可，断言仍按路径片段匹配。
+> Note: `'/graphql'` is the default convention. If your project mounts GraphQL elsewhere (`GRAPHQL_BFF_PATH`)
+> or behind a gateway (`GRAPHQL_FALLBACK_URL`), configure it in `qa.env`; the assertion still matches on the
+> path fragment.
 
-**Tab / 视图切换**
+**Tab / view switch**
 
 ```typescript
 const [response] = await Promise.all([
@@ -228,11 +247,11 @@ for (const order of orders) {
 }
 ```
 
-**筛选**
+**Filter**
 
 ```typescript
-// 约定：filterField 是本次筛选的字段名，filterValue 是筛选值
-// （例如 filterField = 'financialStatus', filterValue = 'paid'）
+// Convention: filterField is the field being filtered, filterValue is the value
+// (e.g. filterField = 'financialStatus', filterValue = 'paid')
 const [request, response] = await Promise.all([
   page.waitForRequest(req =>
     req.url().includes('/graphql') && req.method() === 'POST'
@@ -243,11 +262,12 @@ const [request, response] = await Promise.all([
   applyFilterButton.click(),
 ])
 
-// 验证请求参数：frontend 必须把 filter 真的带到 request body
+// Request parameters: the frontend must carry the filter into the request body
 const reqBody = request.postDataJSON()
 const rawQuery = reqBody.query ?? ''
 const vars = reqBody.variables ?? {}
-// 断言 filter 字段或其值出现在 query/variables 中（结构性证据：frontend 把 UI 意图翻译成了 GraphQL 入参）
+// Assert the filter field or value appears in the query/variables (structural evidence that the UI intent
+// was translated into GraphQL input)
 expect(
   rawQuery.includes(filterField) ||
   JSON.stringify(vars).includes(filterField)
@@ -257,7 +277,7 @@ expect(
   JSON.stringify(vars).includes(filterValue)
 ).toBe(true)
 
-// 验证响应数据：逐条硬断言每个订单都满足 filter（反-stub 硬失败路径）
+// Response data: hard-assert row by row that every order satisfies the filter (the anti-stub failure path)
 const json = await response.json()
 const orders = json.data.orders.orders
 expect(orders.length).toBeGreaterThan(0)
@@ -266,89 +286,98 @@ for (const order of orders) {
 }
 ```
 
-> **关键**：筛选段必须同时具备（1）对 request body 的 filter 参数断言；（2）对 response 的逐条硬断言。
-> 只要 frontend 是 client-side filter（不发请求）或 backend 忽略 filter（返回 majority 数据），本模板就会硬失败。
-> **不要**用 `expect(allMajority).toBe(false)` 这类软断言（stub 恒返回 majority 时仍通过，违反 R4 判定口径）。
+> **Key**: a filter block needs both (1) an assertion on the filter parameters in the request body and (2) a
+> hard row-by-row assertion on the response. If the frontend filters client-side (no request) or the backend
+> ignores the filter (returns majority data), this template hard-fails. **Do not** use a soft assertion such
+> as `expect(allMajority).toBe(false)` (a stub that always returns majority still passes it, violating R4).
 
-#### §3.2.4a Filter 值选择规则（R3 配套）
+#### §3.2.4a Filter value selection (with R3)
 
-NET test 的 filter / search / view 值必须满足以下之一：
+A NET test's filter / search / view value must satisfy one of:
 
-1. **Minority 值**：在 live data snapshot 中占比 ≤ 20%（推荐）
-2. **独立 fixture 值**：由测试自己 setup-api 注入的专用数据（避免依赖 live 分布）
-3. **显式豁免**：manifest 显式声明 `filter_value_waiver: "<reason>"`（仅用于 edge case）
+1. **minority value**: at most 20% of the live data snapshot (recommended)
+2. **independent fixture value**: data the test injects itself through setup-api (no dependence on live distribution)
+3. **explicit waiver**: the manifest declares `filter_value_waiver: "<reason>"` (edge cases only)
 
-**反例**：用占比 96% 的 `financialStatus:"paid"` 做 filter 测试。即使 frontend client-side filter 漏掉，前 20 条里 96% 是 paid，assertion `expect(order.financialStatus).toBe('paid')` 有 ~44% 概率仍全部通过。
+**Counter-example**: testing a filter with `financialStatus:"paid"`, which is 96% of rows. Even if the
+frontend forgets to filter client-side, 96% of the first 20 are paid, so `expect(order.financialStatus).toBe('paid')`
+still passes roughly 44% of the time.
 
-#### §3.2.4b Template DRY 禁令
+#### §3.2.4b Template DRY ban
 
-`Promise.all([waitForRequest, waitForResponse, action])` 三元组**必须在每个 NET test 内 inline 写出**，不得抽成 helper / shared utility / `waitForXxxResponse(page, trigger)` 类封装。
+The `Promise.all([waitForRequest, waitForResponse, action])` triple **must be written inline in every NET
+test**; it may not be extracted into a helper, a shared utility or a `waitForXxxResponse(page, trigger)` wrapper.
 
-**理由**：LLM / 开发者抽象时极易丢掉 `waitForRequest` 这一边，把 bilateral network contract 退化为 unilateral response-only 断言。inline 写法对抗这种漂移。
+**Why**: when an LLM or a developer abstracts it, the `waitForRequest` side is easily dropped, degrading the
+bilateral network contract to a unilateral response-only assertion. Inline writing resists that drift.
 
-唯一允许封装的：`expect(...)` 断言块里的业务逻辑辅助函数（纯函数，不接收 page）。
+The only allowed helper is a business-logic function inside an `expect(...)` block (a pure function that takes no `page`).
 
-#### §3.2.5 qa.sh 门禁检查项
+#### §3.2.5 What the qa.sh gate checks
 
-`qa.sh complete automation` 会对每个 P0 数据交互型 Playwright spec 执行以下检查：
+`qa.sh complete automation` runs these checks on every P0 data-interaction Playwright spec:
 
-| 规则 | 检查项 | 检查方式 | 不通过时 |
+| Rule | Check | How | On failure |
 |------|--------|----------|----------|
-| R0 | 包含网络断言关键词 | 文件中存在 `waitForRequest` / `waitForResponse` / `expectGraphQLRequest` | 拒绝 |
-| R1 | 无空 catch 吞掉 | 检测 `waitForResponse` 后 30 行内无空 `catch {}` / 仅含注释的 catch 模式 | 拒绝 |
-| R2 | 包含 response body 断言 | 文件中存在 `*Response.json()` 或 `postDataJSON()` 与 `expect` 的组合 | 拒绝 |
-| R4 | 断言未被条件短路 | 检测文件内存在 `waitForResponse` 或 `waitForRequest` 的 test 体里，若任一 `expect(...)` 的唯一控制流守卫是 `if (count [<>=] N)` / `.isVisible(...).catch(() => false)` 且无 `test.fail` / `throw` / `else` 分支，则拒绝 | 拒绝 |
-| R5 | 客户端数据交互必须断言结果集不变式 | 由 `scripts/lint-clientside-resultset.py` 扫描：spec 含数据交互关键词（filter/search/sort/tab 及中文同义）的 test，若**既无**网络断言（`waitForResponse`/`waitForRequest`）**又无**结果集不变式 helper（`expectEveryVisibleRowMatches` / `visibleRows`）**又无** `// result-set-exempt: <理由>` 标注（纯控件存在性结构用例）→ 命中 | **warn-only（初始）**：列出违规清单、暂不阻断 close-gate；存量 spec 补豁免/补断言后，由 QA-lead 转 strict 阻断 |
+| R0 | contains a network-assertion keyword | the file contains `waitForRequest` / `waitForResponse` / `expectGraphQLRequest` | refuse |
+| R1 | nothing swallowed by an empty catch | within 30 lines after `waitForResponse`, no empty `catch {}` or comment-only catch | refuse |
+| R2 | contains a response-body assertion | the file combines `*Response.json()` or `postDataJSON()` with `expect` | refuse |
+| R4 | assertion not short-circuited by a condition | in a test body containing `waitForResponse` / `waitForRequest`, if any `expect(...)` is guarded only by `if (count [<>=] N)` / `.isVisible(...).catch(() => false)` with no `test.fail` / `throw` / `else` branch | refuse |
+| R5 | client-side data interaction asserts a result-set invariant | `scripts/lint-clientside-resultset.py` scans tests containing data-interaction keywords (filter/search/sort/tab); a test with **no** network assertion (`waitForResponse`/`waitForRequest`), **no** result-set invariant helper (`expectEveryVisibleRowMatches` / `visibleRows`) and **no** `// result-set-exempt: <reason>` marker (a pure control-presence structural case) → hit | **warn-only (initially)**: list the violations without blocking the close gate; once existing specs carry waivers or assertions, QA-lead flips it to strict |
 
-注：R3（弱断言清单）作为 case review 的硬口径，不由 qa.sh 自动扫描；由 `02-qa-case-review-execution` 人工审查阶段严格执行。
+Note: R3 (the weak-assertion list) is a hard criterion for case review and is not scanned automatically by
+`qa.sh`; the human review stage of `02-qa-case-review-execution` enforces it.
 
-## §3.5 共享环境测试数据生命周期（self-cleaning）
+## §3.5 Shared-environment test data lifecycle (self-cleaning)
 
-适用范围：所有对**共享 live 环境**（共用 org / 店铺 / 账号）做真实写操作的自动化资产。原则一句话：**用例生成的数据，由用例自身的最后步骤删除**；不依赖事后人工清理，也不把断言建立在共享环境的长期数据行上。
+Applies to every automation asset that performs real writes against a **shared live environment** (shared
+org / store / account). The principle in one line: **data a case creates is deleted by that case's own final
+step**; no reliance on manual cleanup afterwards, and no assertions built on long-lived rows in a shared environment.
 
-### §3.5.1 数据自给（self-provision）
+### §3.5.1 Self-provision
 
-- 用例断言所依赖的数据，由用例自己创建（setup-api / 前置 step），不引用共享环境中"恰好存在"的长期行。长期行会被改名、删除、改状态——历史教训：依赖既有行做重名触发 / 类型展示断言的 case，都在共享行漂移后假失败或误 skip。
-- 例外仅限**显式声明的环境基线**（如文档化的不变量数据）；引用基线的用例必须能在基线漂移时给出可定位的失败信息，而不是静默 skip。
+- data an assertion depends on is created by the case itself (setup-api or a prerequisite step); it never references a long-lived row that "happens to exist" in the shared environment. Long-lived rows get renamed, deleted or restated — the historical lesson: cases asserting duplicate-name triggers or type display on existing rows either failed falsely or skipped wrongly once those rows drifted
+- the only exception is an **explicitly declared environment baseline** (documented invariant data); a case using a baseline must produce a locatable failure when the baseline drifts, never a silent skip
 
-### §3.5.2 清理防线（按 runner 的失败语义分别表述）
+### §3.5.2 Cleanup lines (stated per runner's failure semantics)
 
-两种 runner 的清理覆盖能力**不同**，不可混为一谈：
+The two runners have **different** cleanup coverage and must not be conflated:
 
-| 层 | 机制 | 兜住什么 |
+| Layer | Mechanism | What it covers |
 |---|---|---|
-| e2e 用例内 | `try/finally` 删除本用例自建 fixture、还原被改动的共享状态（如 default 标志的 capture-and-restore） | 正常执行 **和断言失败**路径——断言抛错仍会走 finally |
-| HTTPRunner 用例内 | YAML 末尾固定 `(cleanup)` / `(restore)` step | **仅覆盖能执行到末尾的路径**——HTTPRunner 无 finally 语义，中途 step 失败即中止、跳过末尾 cleanup；该缺口由唯一前缀（§3.5.3）+ 下轮 / 启动前清扫（下行）兜底 |
-| spec 级 | `afterEach` 按 fixture 前缀清扫 + `beforeAll` 启动清扫 | 上一次进程**硬崩**（finally / afterEach 未触发）以及 HTTPRunner 中途失败留下的遗留 |
-| 脚本级 | 临时诊断 / 截图 / 探查脚本凡造数，同样 `try/finally` 清理 | ad-hoc 脚本中途崩溃（实践中最常见的残留来源） |
+| inside an e2e case | `try/finally` deletes the case's own fixture and restores changed shared state (e.g. capture-and-restore of a default flag) | normal execution **and assertion failures** — a thrown assertion still runs the finally |
+| inside an HTTPRunner case | a fixed `(cleanup)` / `(restore)` step at the end of the YAML | **only paths that reach the end** — HTTPRunner has no finally semantics, so a mid-way step failure aborts and skips the trailing cleanup; that gap is covered by the unique prefix (§3.5.3) plus the next-round or pre-start sweep (below) |
+| spec level | `afterEach` sweeps by fixture prefix plus a `beforeAll` startup sweep | remnants of a **hard crash** (finally / afterEach never ran) and of HTTPRunner mid-way failures |
+| script level | temporary diagnostic, screenshot and probe scripts that create data also clean up in `try/finally` | ad-hoc script crashes (in practice the most common source of residue) |
 
-- HTTPRunner 的 cleanup / restore step **必须带断言**（删除返回目标 id、还原后读回校验），静默清理失败等于没清理。
+- HTTPRunner cleanup / restore steps **must carry assertions** (the delete returns the target id, the restore is read back); a silent cleanup failure is no cleanup.
 
-### §3.5.3 fixture 命名约定
+### §3.5.3 Fixture naming convention
 
-- 自建数据统一使用**可识别、运行期唯一**的前缀命名（`<QA 标识>-<runner>-<用途>-<时间戳>` 形态），按前缀删除才是安全操作；无前缀的数据不允许被任何自动清扫触碰。
-- e2e 与 HTTPRunner 使用可区分的前缀，避免互相清扫对方运行中的数据。
+- self-created data always uses a **recognizable, runtime-unique** prefix (`<QA marker>-<runner>-<purpose>-<timestamp>`); deletion by prefix is the only safe operation, and data without a prefix may never be touched by any sweep
+- e2e and HTTPRunner use distinguishable prefixes so neither sweeps the other's in-flight data
 
-### §3.5.4 共享资源池的条件自愈（self-heal）
+### §3.5.4 Conditional self-heal of shared resource pools
 
-对"跨轮次会饱和或漂移的共享资源池"（配额型、添加后影响全局可见性的目录类资源），spec 级 `beforeAll` 做**条件性恢复**：
+For pools that **saturate or drift across rounds** (quota-based resources, catalog-type resources where
+adding an entry changes global visibility), the spec-level `beforeAll` performs a **conditional restore**:
 
-- 只在退化态触发（资源池饱和 / 前置不变量被破坏），健康态严格 no-op；
-- 只删除可识别为测试产物或非基线的数据（按 §3.5.3 前缀 + 显式基线白名单判定）；
-- 自愈的判定粒度要与用例前置一致（例：用例假设"每个分组至少 1 个可用项"，自愈就按分组判定，不能只看全局总量——粒度不匹配时手动操作仍会把用例打挂）。
+- trigger only in the degraded state (pool saturated / invariant broken); a healthy state is a strict no-op
+- delete only data recognizable as a test artifact or non-baseline (by the §3.5.3 prefix plus an explicit baseline allowlist)
+- the self-heal granularity must match the case precondition (e.g. a case assumes "each group has at least one available item", so self-heal judges per group, not on the global total — a mismatched granularity still breaks the case under manual handling)
 
-### §3.5.5 净态闭环验证
+### §3.5.5 Net-state closure verification
 
-- full 执行收口时，经 API 实测环境回到基线（自建数据零残留、被改动的共享状态已还原），结果记入 execution 报告（"数据净态"一行）。
-- 报告中任何"残留待人工清理"都视为用例缺陷，按 §3.5.2 对应层修复，不接受常态化人工扫尾。
+- when a full run closes, verify through the API that the environment is back to baseline (zero residue from self-created data, changed shared state restored) and record it in the execution report (a "data net state" line).
+- any "residue awaiting manual cleanup" in the report counts as a case defect and is fixed at the §3.5.2 layer that owns it; habitual manual sweeping is not accepted.
 
-## §4 变更记录
+## §4 Change log
 
-| 日期 | 变更 |
-|------|------|
-| 2026-04-16 | 初始版本。新增 §3.2 网络契约断言标准，覆盖 R1 空 catch 禁令、R2 body 断言要求、R3 弱断言清单 |
-| 2026-04-17 | 扩展 §3.2.3 R3 弱断言清单（`if (count >= N)` / `.isVisible().catch()` / `text.length > 0`）。新增 §3.2.3 R4 硬失败路径要求。§3.2.5 门禁表新增 R4 检测项 |
-| 2026-04-20 | §3.2.4 筛选段补齐硬断言代码（原占位注释 `// 逐条验证筛选条件` 替换为 request body 参数断言 + 逐条 response 硬断言）。新增 §3.2.4a Filter 值选择规则（minority / fixture / 豁免 三选一）。新增 §3.2.4b Template DRY 禁令（Promise.all 三元组必须 inline，不得抽 helper）。根因：Run 002 TC-OF-NET-001 / TC-OL-VIEW-NET-001 因抽 helper 丢 waitForRequest + 选 majority filter 值导致架构级 bug 漏网 |
-| 2026-06-12 | 新增 §3.5 共享环境测试数据生命周期（self-cleaning）：数据自给 / 清理防线（用例内 + spec 级前缀清扫 + ad-hoc 脚本纪律）/ 唯一前缀命名 / 共享资源池条件自愈（粒度与用例前置一致）/ 净态闭环验证。根因：一次验收轮里共享环境多次被遗留 fixture 与资源池饱和打挂（依赖长期数据的用例假失败、业务目录饱和导致标签消失误 skip），评审后确认为公共标准 |
-| 2026-06-12 (b) | §3.5.2 按 PR #577 review 意见拆分 e2e / HTTPRunner 两行：e2e finally 覆盖断言失败路径，HTTPRunner 末尾 cleanup 仅覆盖能执行到末尾的路径（无 finally 语义，中途失败跳过 cleanup，由唯一前缀 + 下轮/启动前清扫兜底），消除原表格与下方 bullet 的口径冲突 |
-| 2026-06-26 | 新增 §3.2.1 服务端/客户端数据交互形态区分 + §3.2.3a R5（客户端结果集不变式断言）+ §3.2.3b 二选一覆盖闸（R2 ∨ R5）+ §3.2.5 R5 lint（`scripts/lint-clientside-resultset.py`，**warn-only 初始**，strict close-gate 接线待 QA-lead 拍板）。根因：location 列表筛选/搜索为客户端方案、无网络请求，R0–R4 全不触发，整组用例只验控件存在未验结果集，漏掉一批筛选/搜索行为缺陷 |
+| Date | Change |
+|------|--------|
+| 2026-04-16 | First version. Added §3.2 network-contract assertions: R1 empty-catch ban, R2 body assertion requirement, R3 weak-assertion list |
+| 2026-04-17 | Expanded the R3 weak-assertion list (`if (count >= N)` / `.isVisible().catch()` / `text.length > 0`). Added R4 hard-failure-path requirement. Added the R4 check to the §3.2.5 gate table |
+| 2026-04-20 | Completed the hard assertions in the §3.2.4 filter block (replaced the placeholder comment with request-body parameter assertions plus row-by-row response assertions). Added §3.2.4a filter value selection (minority / fixture / waiver). Added §3.2.4b template DRY ban (the Promise.all triple stays inline). Root cause: runs 002 TC-OF-NET-001 / TC-OL-VIEW-NET-001 lost `waitForRequest` through a helper and picked a majority filter value, so an architectural bug slipped through |
+| 2026-06-12 | Added §3.5 shared-environment test data lifecycle (self-cleaning): self-provision / cleanup lines (in-case, spec-level prefix sweep, ad-hoc script discipline) / unique prefix naming / conditional self-heal with matching granularity / net-state closure. Root cause: one acceptance round was repeatedly broken by leftover fixtures and a saturated pool (cases relying on long-lived data failed falsely, saturated business catalogs made tags vanish and caused wrong skips) |
+| 2026-06-12 (b) | Per the review of PR #577, §3.5.2 split into e2e and HTTPRunner rows: e2e finally covers assertion-failure paths, HTTPRunner's trailing cleanup covers only paths reaching the end (no finally semantics, mid-way failure skips cleanup, covered by the unique prefix plus next-round / pre-start sweeps), removing the conflict with the bullets below the table |
+| 2026-06-26 | Added §3.2.1 server-side versus client-side interaction shapes, §3.2.3a R5 (client-side result-set invariant), §3.2.3b the either-or coverage gate (R2 ∨ R5) and §3.2.5's R5 lint (`scripts/lint-clientside-resultset.py`, **warn-only initially**, strict close-gate wiring pending the QA lead). Root cause: location-list filter/search is client-side with no request, so R0–R4 never triggered, and the suite only verified control presence instead of the result set, missing a batch of filter/search behavior defects |
