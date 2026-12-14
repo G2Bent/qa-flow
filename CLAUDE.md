@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-本仓库的代理接入说明集中在 `AGENTS.md`，请先读它：
+The agent integration guide for this repository lives in `AGENTS.md`. Read it first:
 
 @AGENTS.md
 
-## Claude Code 专用补充
+## Claude Code specifics
 
-- QA 技能在 `.agents/skills/qa-skill/`；`.claude/skills` 是指向它的软链，因此 `/qa-skill` 可直接被发现。如果软链在你的系统上失效，把 `.agents/skills/qa-skill` 复制或再软链到 `~/.claude/skills/` 即可。
-- 大任务用子代理并行时，**同一个 feature 的节点不要并行**（`state.yaml` 会被并发写坏）；不同 feature 之间可以并行。
-- 需要改被测系统代码时，先读该系统的 `CLAUDE.md` / 代码库约定，本 kit 不规定后端/前端实现风格。
-- 常用命令收口在 `scripts/qa.sh`，不要手写 `state.yaml` 或直接改 `tests/qa/<feature>/` 下的状态文件。
+- The QA skill lives in `.agents/skills/qa-skill/`; `.claude/skills` is a symlink to it, so `/qa-skill` is discovered automatically. If the symlink does not survive on your system, copy or re-link `.agents/skills/qa-skill` into `~/.claude/skills/`.
+- When parallelizing large tasks across sub-agents, **never run nodes of the same feature in parallel** (concurrent writes corrupt the state file); different features may run in parallel.
+- When you need to change the system under test, read its own `CLAUDE.md` / repository conventions first — this kit does not dictate backend or frontend implementation style.
+- Routine commands live in `scripts/qa.sh`. Do not hand-write `state.yaml` or edit state files under `tests/qa/<feature>/` directly.
