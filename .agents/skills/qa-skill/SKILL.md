@@ -208,6 +208,13 @@ QA workflow 的固定入口为：
     报告必须含 `## 人工发布检查` 段，至少 3 项，每项给出可识别的结论（通过 / 不通过 / 已确认 / 不适用）
     与证据（执行人+时间 / 单号 / 截图）。选了 `release` 却什么都不多查，等于把 release 当 full 用。
 
+14. **压测结果**（[CLOSE-GATE-14]）：仅当 manifest 含 `performance` 段时生效。契约见
+    [`docs/PERFORMANCE.md`](../../../docs/PERFORMANCE.md)。
+    每个声明的场景必须有 `tests/qa/reports/<feature>/perf/<scenario>.json`，指标齐（p50/p95/p99、错误率、rps）、
+    `type` 与声明一致、`p95` / `error_rate` / `rps` 不超阈值、`verdict=pass`、`duration_s ≥ 5`；
+    最终报告须含 `## 性能结果` 段。`status=opt_out` 时只要求理由非空。
+    没声明就完全不触发 —— 压测要真环境与时间窗，不能默认开。
+
 任一检查未通过时，`can-close` 会以 `FAIL` 退出，并逐条列出未满足项；应依据列出项回到对应节点补齐，而不是绕过。
 
 ## 禁止事项

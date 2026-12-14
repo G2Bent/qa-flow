@@ -2490,6 +2490,121 @@ def html_report_errors(state: dict[str, Any]) -> list[str]:
     return errors
 
 
+PERF_TYPES = {"smoke", "load", "stress", "soak"}
+PERF_METRIC_KEYS = ("p50_ms", "p95_ms", "p99_ms", "error_rate", "rps")
+
+
+def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -> list[str]:
+    """[CLOSE-GATE-14] 压测/容量结果。
+
+    manifest 里没写 performance 段就完全不触发 —— 压测要真环境、要时间窗，不能默认开。
+    写了就必须给结果：每个声明的场景一份 JSON，指标齐、不超阈值、verdict=pass，
+    且最终报告里有 `## 性能结果` 段。opt_out 必须写理由。
+    """
+    errors: list[str] = []
+    if not isinstance(manifest, dict):
+        return errors
+    perf = manifest.get("performance")
+    if perf is None:
+        return errors
+    if not isinstance(perf, dict):
+        return ["[PERF-SCHEMA] performance must be an object"]
+
+    if normalize_text(perf.get("status")) == "opt_out":
+        if not normalize_text(perf.get("reason")):
+            errors.append("[PERF-OPT-OUT] performance opt_out requires a reason")
+        return errors
+
+    scenarios = perf.get("scenarios")
+    if not isinstance(scenarios, list) or not scenarios:
+        return ["[PERF-SCHEMA] performance.scenarios must be a non-empty list (or status=opt_out with a reason)"]
+
+    feature = state.get("feature") or ""
+    perf_dir = ROOT / "tests" / "qa" / "reports" / feature / "perf"
+    names: list[str] = []
+    for idx, sc in enumerate(scenarios):
+        if not isinstance(sc, dict):
+            errors.append(f"[PERF-SCHEMA] scenarios[{idx}] must be an object")
+            continue
+        name = normalize_text(sc.get("name"))
+        kind = normalize_text(sc.get("type"))
+        script = normalize_text(sc.get("script"))
+        thresholds = sc.get("thresholds") if isinstance(sc.get("thresholds"), dict) else {}
+        label = name or f"scenarios[{idx}]"
+        if not name:
+            errors.append(f"[PERF-SCHEMA] {label}: name is required")
+            continue
+        if kind not in PERF_TYPES:
+            errors.append(f"[PERF-SCHEMA] {label}: type must be one of {sorted(PERF_TYPES)}, got {kind or '-'}")
+        if not script:
+            errors.append(f"[PERF-SCHEMA] {label}: script is required")
+        elif not (ROOT / script).exists():
+            errors.append(f"[PERF-SCRIPT] {label}: script does not exist: {script}")
+        names.append(name)
+
+        result_path = perf_dir / f"{name}.json"
+        if not result_path.exists():
+            errors.append(
+                f"[CLOSE-GATE-14] {label}: missing perf result {rel_display(result_path)}"
+                f"（跑一次 k6 并把结果落到这个路径，或把该场景从 performance.scenarios 移除）"
+            )
+            continue
+        try:
+            data = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"[CLOSE-GATE-14] {label}: result is not valid JSON ({exc})")
+            continue
+        for key in ("scenario", "type", "started_at", "environment", "duration_s", "vus"):
+            if data.get(key) in (None, "", 0) and key != "vus":
+                errors.append(f"[PERF-RESULT] {label}: missing `{key}`")
+        if normalize_text(data.get("scenario")) != name:
+            errors.append(f"[PERF-RESULT] {label}: result.scenario must be `{name}`")
+        if normalize_text(data.get("type")) != kind:
+            errors.append(f"[PERF-RESULT] {label}: result.type must be `{kind}`")
+
+        metrics = data.get("metrics")
+        if not isinstance(metrics, dict):
+            errors.append(f"[PERF-RESULT] {label}: missing metrics object")
+            continue
+        missing = [k for k in PERF_METRIC_KEYS if not isinstance(metrics.get(k), (int, float))]
+        if missing:
+            errors.append(f"[PERF-RESULT] {label}: metrics missing numeric {', '.join(missing)}")
+            continue
+
+        p95 = metrics["p95_ms"]
+        err_rate = metrics["error_rate"]
+        rps = metrics["rps"]
+        p95_limit = thresholds.get("p95_ms")
+        err_limit = thresholds.get("error_rate")
+        rps_min = thresholds.get("rps_min")
+        if isinstance(p95_limit, (int, float)) and p95 > p95_limit:
+            errors.append(f"[PERF-THRESHOLD] {label}: p95 {p95}ms exceeds {p95_limit}ms")
+        if isinstance(err_limit, (int, float)) and err_rate > err_limit:
+            errors.append(f"[PERF-THRESHOLD] {label}: error_rate {err_rate} exceeds {err_limit}")
+        if isinstance(rps_min, (int, float)) and rps < rps_min:
+            errors.append(f"[PERF-THRESHOLD] {label}: rps {rps} below {rps_min}")
+        if normalize_text(data.get("verdict")) != "pass":
+            errors.append(f"[PERF-RESULT] {label}: verdict must be `pass`, got `{data.get('verdict') or '-'}`")
+        if isinstance(data.get("duration_s"), (int, float)) and data["duration_s"] < 5:
+            errors.append(f"[PERF-RESULT] {label}: duration_s < 5s，太短的结果不能当证据")
+
+    # 最终报告必须收口性能数据，避免「跑了但没人看见」
+    report_artifacts = [ROOT / value for value in (state.get("nodes", {}).get("report", {}) or {}).get("artifacts", [])]
+    report_text = ""
+    for art in report_artifacts:
+        try:
+            report_text += art.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    if "## 性能结果" not in report_text:
+        errors.append("[PERF-REPORT] 声明了压测，最终报告必须含 `## 性能结果` 段（一行一个场景）")
+    else:
+        for name in names:
+            if name not in report_text:
+                errors.append(f"[PERF-REPORT] 报告的性能结果里没有场景 `{name}`")
+    return errors
+
+
 def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     """Close-gate validation. Each emitted error is prefixed with a stable id
     ([CLOSE-GATE-01] … [CLOSE-GATE-12]) that maps 1:1 to the checklist in
@@ -2623,6 +2738,10 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     # Authoritative contract: sub-skills/qa-execution/references/html-report.md §6.
     for err in html_report_errors(state):
         errors.append(f"[CLOSE-GATE-12] {err}")
+
+    # [CLOSE-GATE-14] 压测结果：manifest 声明了 performance 才触发，见 docs/PERFORMANCE.md
+    for err in performance_errors(state, locals().get("manifest")):
+        errors.append(err if err.startswith("[") and not err.startswith("[CLOSE-GATE") else err)
 
     return errors
 
@@ -3502,6 +3621,7 @@ def do_complete(args: argparse.Namespace) -> None:
             errors.append("profile must be quick / full / release")
         effective_profile = requested_profile or state.get("default_profile") or "full"
         errors.extend(qa_gate_g3_g4_errors(feature, artifacts, "execution", effective_profile))
+        errors.extend(performance_errors(state, manifest if manifest_path else None))
         if effective_profile == "quick" and not requested_profile:
             errors.append("quick must be explicitly selected via --profile quick")
         if errors:

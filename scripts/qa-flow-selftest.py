@@ -547,6 +547,11 @@ FINAL_REPORT = f"""# selftest 最终测试报告
 ## Lighthouse 性能监控
 LH_OPT_OUT: 自检合成 feature，无真实页面可注册
 
+## 性能结果
+| 场景 | 类型 | p95 | 错误率 | rps | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| smoke | smoke | 88ms | 0 | 42.7 | pass |
+
 ## 缺陷清单
 - 无缺陷：自检合成需求
 
@@ -1097,6 +1102,49 @@ def main() -> int:
         check("HTML 可视化报告可生成（失败不得静默忽略）", rc == 0, out)
         rc, out = qa("can-close", F)
         expect_pass("整条 flow 可走到关单（无死锁门禁）", out, rc)
+
+        # ---- G14：压测声明与结果必须对得上，且阈值真的会拦 ----
+        print("[11] G14 压测结果")
+        mp = os.path.join(ROOT, f"{API}/04-execution-manifest.json")
+        with open(mp, encoding="utf-8") as fh:
+            base_manifest = json.load(fh)
+        perf_manifest = dict(base_manifest)
+        perf_manifest["performance"] = {
+            "scenarios": [{
+                "name": "smoke", "type": "smoke",
+                "script": "tests/performance/load/rednote-lite.js",
+                "thresholds": {"p95_ms": 300, "error_rate": 0.01},
+            }]
+        }
+        with open(mp, "w", encoding="utf-8") as fh:
+            json.dump(perf_manifest, fh, ensure_ascii=False, indent=2)
+
+        rc, out = qa("can-close", F)
+        expect_block("G14 声明压测但没有结果必须拦", out, rc, "CLOSE-GATE-14")
+
+        perf_result = {
+            "scenario": "smoke", "type": "smoke",
+            "script": "tests/performance/load/rednote-lite.js",
+            "started_at": "2026-12-14T10:00:00.000Z",
+            "duration_s": 10, "vus": 5, "environment": "local",
+            "metrics": {"p50_ms": 31, "p95_ms": 88, "p99_ms": 140, "error_rate": 0, "rps": 42.7},
+            "thresholds": {"p95_ms": 300, "error_rate": 0.01},
+            "verdict": "pass",
+        }
+        write(f"{REPORTS}/perf/smoke.json", json.dumps(perf_result, ensure_ascii=False, indent=2))
+        rc, out = qa("can-close", F)
+        expect_pass("G14 合规压测结果放行", out, rc)
+
+        perf_result["metrics"]["p95_ms"] = 900
+        write(f"{REPORTS}/perf/smoke.json", json.dumps(perf_result, ensure_ascii=False, indent=2))
+        rc, out = qa("can-close", F)
+        expect_block("G14 p95 超阈值必须拦", out, rc, "PERF-THRESHOLD")
+
+        # 撤掉声明：不声明就不触发（避免把压测变成所有人的负担）
+        with open(mp, "w", encoding="utf-8") as fh:
+            json.dump(base_manifest, fh, ensure_ascii=False, indent=2)
+        rc, out = qa("can-close", F)
+        expect_pass("未声明压测时不触发 G14", out, rc)
 
     finally:
         if not args.keep:

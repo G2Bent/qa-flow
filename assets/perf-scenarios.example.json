@@ -1,0 +1,18 @@
+{
+  "performance": {
+    "scenarios": [
+      {
+        "name": "smoke",
+        "type": "smoke",
+        "script": "tests/performance/load/<feature>.js",
+        "thresholds": { "p95_ms": 300, "error_rate": 0.01, "rps_min": 20 }
+      },
+      {
+        "name": "load",
+        "type": "load",
+        "script": "tests/performance/load/<feature>.js",
+        "thresholds": { "p95_ms": 500, "error_rate": 0.005, "rps_min": 100 }
+      }
+    ]
+  }
+}

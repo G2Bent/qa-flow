@@ -4,7 +4,7 @@
 
 A portable QA workflow for coding agents — Claude Code, Codex, or anything that can run shell commands.
 
-Ten gated nodes, one state file, artifact contracts, thirteen close-gates. The agent cannot skip a node,
+Ten gated nodes, one state file, artifact contracts, fourteen close-gates. The agent cannot skip a node,
 cannot fake an artifact, and cannot call a feature "done" while something is still unverified.
 
 Two examples ship with the repo, so you can see exactly what each node must produce and what the gates reject:
@@ -72,6 +72,7 @@ without it, a later review cannot prove the person changed. Template: [`assets/c
 | G11 | Lighthouse coverage: either `pages.<feature>.ts` or an explicit `LH_OPT_OUT` |
 | G12 | Visual HTML report: generated, fingerprinted against `result.md`, three-way count reconciliation, failure screenshots, publish link |
 | G13 | `## 人工发布检查` (human release checklist) when the profile is `release`: at least 3 items, each with a conclusion and evidence |
+| G14 | Load results when the manifest declares `performance`: one JSON per scenario, p95 / error rate / rps within thresholds, plus a `## 性能结果` section in the final report |
 
 Full rules: `tests/qa/_FLOW-GATES-GUIDE.md` and `.agents/skills/qa-skill/references/`.
 
@@ -100,6 +101,12 @@ Once it creates `.venv`, `qa.sh` uses it automatically — no need to remember `
 ```bash
 cd examples/rednote-lite && npm install && npm run dev   # API :4000, web :5173
 cd ../.. && ./scripts/qa.sh status rednote-lite          # ten nodes, all done
+
+# the HTML report is a regenerable artifact and is not committed — rebuild it before closing
+python3 scripts/qa-html-report.py rednote-lite \
+  --result tests/qa/reports/rednote-lite/result.md \
+  --out tests/qa/reports/rednote-lite/rednote-lite-full-qa-report-2026-12-13.html
+
 ./scripts/qa.sh can-close rednote-lite                   # Close gate: pass
 ```
 
@@ -180,6 +187,7 @@ The workflow is stack-agnostic; only these layers are swapped:
 | **PyYAML** (installed into a venv by `doctor --install`) | `behavior-model` / `baseline` nodes | System Python on macOS is externally managed; `qa.sh` picks `.venv` automatically |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | First `npx` run downloads; pre-install in offline environments |
 | `hrp` (HTTPRunner) | Only for API automation | Can reach `automation` without it; only `execution` needs it |
+| `k6` | Only when a feature declares load scenarios | One binary; `doctor` checks it once `tests/performance/load` has scripts |
 
 ## Repository layout
 
@@ -209,6 +217,7 @@ design/                     design files and UX notes
 | `docs/MANIFEST.md` | Writing `04-execution-manifest.json`: field spec and seven error classes |
 | `docs/BEHAVIOR-MODEL.md` | Writing `00-behavior-model.yaml`: how to pick among the five control types |
 | `docs/RUNBOOK.md` | Human runbook: where a cycle starts, where it stops, how to debug |
+| `docs/PERFORMANCE.md` | Performance needs: three layers, k6 scenarios, the result contract, and G14 |
 | `docs/DEPENDENCIES.md` | Before installing anything: the three dependency tiers, `doctor`, offline setup |
 | `AGENTS.md` / `CLAUDE.md` | Complete rules for coding agents |
 | `flows/README.md` | Which instruction file covers which node |

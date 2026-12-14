@@ -4,6 +4,15 @@
 
 ## Unreleased
 
+### 压测（性能第三层）
+
+- 新增 `[CLOSE-GATE-14]`：manifest 声明 `performance` 时必须给结果——每场景一份 JSON，p95/错误率/rps
+  不超阈值，`verdict=pass`，最终报告含 `## 性能结果` 段；`opt_out` 必须写理由
+- `scripts/perf-run.sh <feature> [smoke|load|stress|soak]`：跑 k6 并把结果写到门禁认的路径，地址复用 `qa.env`
+- k6 模板与结果契约：`assets/k6-load.example.js`、`assets/perf-result.example.json`、`assets/perf-scenarios.example.json`
+- 示例：`tests/performance/load/rednote-lite.js`（四场景共用，只打只读接口）
+- 文档 `docs/PERFORMANCE.md`：三层分工、场景选择、阈值怎么定、CI 频率、常见坑
+
 ### 环境自检
 
 - 新增 `scripts/qa.sh doctor`：按阶段判定依赖（design 只要 python + PyYAML；automation 加 Node/tsx；

@@ -390,5 +390,29 @@
         "TC-RN-023"
       ]
     }
-  ]
+  ],
+  "performance": {
+    "status": "declared",
+    "scenarios": [
+      {
+        "name": "smoke",
+        "type": "smoke",
+        "script": "tests/performance/load/rednote-lite.js",
+        "thresholds": {
+          "p95_ms": 300,
+          "error_rate": 0.01
+        }
+      },
+      {
+        "name": "load",
+        "type": "load",
+        "script": "tests/performance/load/rednote-lite.js",
+        "thresholds": {
+          "p95_ms": 300,
+          "error_rate": 0.01,
+          "rps_min": 20
+        }
+      }
+    ]
+  }
 }

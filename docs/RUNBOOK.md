@@ -87,6 +87,20 @@ python3 scripts/qa-html-report.py checkout-coupon --date 2026-12-13
 
 生成单文件 HTML（截图内嵌），然后把 result.md 顶部「可视化报告」那一行改成它的在线链接（发布方式见 `references/html-report.md` §5）。**先写完 result.md 再生成** —— 报告是 result.md 的确定性派生，顺序反了就要重来。
 
+## 4.1 性能（按需）
+
+三层分开看：页面体验走 Lighthouse（每轮 full 都跑），单接口 SLA 走 rt 断言（每次自动化都跑），
+容量/并发走 k6（**要显式声明**才跑）：
+
+```bash
+scripts/perf-run.sh <feature> smoke      # 10 秒，抓「改完直接崩」
+scripts/perf-run.sh <feature> load       # 目标并发下的 p95 与错误率
+```
+
+结果落到 `tests/qa/reports/<feature>/perf/<scenario>.json`，再把场景登记进 manifest 的 `performance.scenarios`。
+没有压测需求就写 `{"performance": {"status": "opt_out", "reason": "..."}}`——理由不能为空。
+细节见 `docs/PERFORMANCE.md`。
+
 ## 5. 收口
 
 ```bash

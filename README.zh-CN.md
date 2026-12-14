@@ -24,7 +24,7 @@
 | **证据缺失** | 报告写「已验证」，但指不出是哪条断言、哪张截图、哪次运行 |
 | **门禁虚设** | 嘴上全绿：接口没跑、性能没测、失败被 Skip 掉 |
 
-qa-flow 的答案是三件事：**状态机强制顺序**、**产物契约强制证据**、**13 条 close-gate 强制收口**。
+qa-flow 的答案是三件事：**状态机强制顺序**、**产物契约强制证据**、**14 条 close-gate 强制收口**。
 
 ## 流程
 
@@ -42,7 +42,7 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 | 开发后 | 把用例映射成接口/UI 自动化，写脚本，真跑，出报告，收口 |
 
 三种执行 profile：`quick`（快反馈，不能收口）、`full`（默认）、`release`（`full` 再加一段必填的
-人工发布检查，见第 13 条 close-gate）。
+人工发布检查；压测结果见第 14 条 close-gate）。
 
 ## 评审靠机器复核
 
@@ -57,7 +57,7 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 作者身份在 `case-design` / `execution-design` 完成时写进 workflow（`--author` 或 `QA_AUTHOR`），
 不记就无法证明后来换了人。模板见 [`assets/case-review-template.md`](assets/case-review-template.md)。
 
-## 什么算「做完」：13 条 close-gate
+## 什么算「做完」：14 条 close-gate
 
 `./scripts/qa.sh can-close <feature>` 逐条判定，FAIL 时告诉你缺什么、回哪个节点补。
 
@@ -70,6 +70,7 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 | G11 | Lighthouse 覆盖：要么有 `pages.<feature>.ts`，要么显式写 `LH_OPT_OUT` |
 | G12 | 可视化 HTML 报告：由生成器产出、指纹绑定 `result.md`、三处条数对账、失败截图、发布链接 |
 | G13 | profile 为 `release` 时的 `## 人工发布检查`：至少 3 项，每项带结论与证据 |
+| G14 | manifest 声明了 `performance` 时的压测结果：每个场景一份 JSON，p95 / 错误率 / rps 不超阈值，最终报告含 `## 性能结果` 段 |
 
 规则细节见 `tests/qa/_FLOW-GATES-GUIDE.md` 与 `.agents/skills/qa-skill/references/`。
 
@@ -98,6 +99,12 @@ git clone <this-repo> my-qa && cd my-qa
 ```bash
 cd examples/rednote-lite && npm install && npm run dev   # API :4000 / Web :5173
 cd ../.. && ./scripts/qa.sh status rednote-lite          # 十个节点全 done
+
+# 可视化 HTML 报告是可再生产物，不入库 —— 先重新生成再收口
+python3 scripts/qa-html-report.py rednote-lite \
+  --result tests/qa/reports/rednote-lite/result.md \
+  --out tests/qa/reports/rednote-lite/rednote-lite-full-qa-report-2026-12-13.html
+
 ./scripts/qa.sh can-close rednote-lite                   # Close gate: pass
 ```
 
@@ -171,6 +178,7 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 | **PyYAML**（`doctor --install` 会建 venv 装） | 走 `behavior-model` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv；`qa.sh` 会自动挑 `.venv` |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | 首次 `npx` 会联网下载，离线环境需预装 |
 | `hrp`（HTTPRunner） | 只跑接口自动化时 | 不装也能完成到 `automation`，只是 `execution` 跑不了 |
+| `k6` | 只在声明了压测场景时 | 单二进制；`tests/performance/load` 有脚本后 `doctor` 会检查它 |
 
 ## 目录结构
 
@@ -200,6 +208,7 @@ design/                     设计稿与 UX 说明
 | `docs/MANIFEST.md` | 写 `04-execution-manifest.json`：字段规格 + 7 类报错 |
 | `docs/BEHAVIOR-MODEL.md` | 写 `00-behavior-model.yaml`：5 种控件怎么选、用错什么后果 |
 | `docs/RUNBOOK.md` | 人肉操作手册：一轮从哪开始、在哪停、出问题怎么排 |
+| `docs/PERFORMANCE.md` | 有性能需求时：三层怎么分、k6 场景、结果契约、G14 |
 | `docs/DEPENDENCIES.md` | 装依赖之前：三档依赖、`doctor` 用法、离线环境怎么预置 |
 | `AGENTS.md` / `CLAUDE.md` | 给编码代理的完整规则 |
 | `flows/README.md` | 每个节点对应哪份执行说明 |

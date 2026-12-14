@@ -1,0 +1,6 @@
+{
+  "performance": {
+    "status": "opt_out",
+    "reason": "内部工具页，无真实流量；接口 SLA 已由 rt 断言覆盖"
+  }
+}

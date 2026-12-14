@@ -67,6 +67,11 @@ def repo_uses_py_api() -> bool:
     return api.is_dir() and any(api.rglob("*.py"))
 
 
+def repo_uses_load() -> bool:
+    load = ROOT / "tests" / "performance" / "load"
+    return load.is_dir() and any(load.glob("*.js"))
+
+
 def repo_uses_yaml_api() -> bool:
     adapter = ROOT / "tests" / "integration" / "adapter"
     return adapter.is_dir() and any(list(adapter.glob("*.y*ml")))
@@ -156,6 +161,12 @@ def check_items() -> list[dict]:
         "execution" if repo_uses_ui() else "optional", bool(browsers),
         ", ".join(browsers[:3]) if browsers else "缓存目录里没有 chromium",
         "npx playwright install --with-deps chromium", manual=False)
+
+    add("k6", "k6（压测）",
+        "execution" if repo_uses_load() else "optional",
+        shutil.which("k6") is not None,
+        shutil.which("k6") or "未安装（只影响声明了 performance 的 feature）",
+        "brew install k6    # Linux 用官方二进制或包管理器", manual=True)
 
     qaenv = ROOT / "qa.env"
     add("qaenv", "qa.env 配置",

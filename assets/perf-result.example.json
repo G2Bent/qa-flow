@@ -1,0 +1,12 @@
+{
+  "scenario": "smoke",
+  "type": "smoke",
+  "script": "tests/performance/load/<feature>.js",
+  "started_at": "2026-12-14T10:00:00.000Z",
+  "duration_s": 10,
+  "vus": 5,
+  "environment": "local",
+  "metrics": { "p50_ms": 31, "p95_ms": 88, "p99_ms": 140, "error_rate": 0, "rps": 42.7 },
+  "thresholds": { "p95_ms": 300, "error_rate": 0.01 },
+  "verdict": "pass"
+}
