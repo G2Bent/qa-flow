@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/qa-flow-cover.jpg" alt="qa-flow" width="760">
+</p>
+
 # qa-flow
 
 [English](README.md) · [简体中文](README.zh-CN.md)
