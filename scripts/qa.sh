@@ -1346,7 +1346,7 @@ def review_conclusion(path: Path) -> str | None:
     text = read_text(path)
     if text is None:
         return None
-    body = section_body(text, "结论")
+    body = next((b for t in section_titles("结论") if (b := section_body(text, t)) is not None), None)
     if body is None:
         return None
     matches = re.findall(r"\b(Pass|Revise|Blocked)\b", body)
@@ -1409,7 +1409,7 @@ def feature_corpus(feature: str) -> str:
 def strip_line_suffix(token: str) -> str:
     token = token.strip()
     token = re.sub(r"#L\d+(?:-L\d+)?$", "", token)
-    token = re.sub(r":行\d+(?:-\d+)?$", "", token)
+    token = re.sub(r":(?:行|line)\d+(?:-\d+)?$", "", token)
     token = re.sub(r":\d+(?:-\d+)?$", "", token)
     return token
 
@@ -1471,7 +1471,7 @@ def count_valid_pointers(text: str, corpus: str) -> int:
 
 
 def review_table_rows(text: str) -> list[list[str]]:
-    """Collect the data rows whose header is a checklist (English Check / Checklist equals 检查项)."""
+    """Collect the data rows whose header is a checklist (Check / Checklist equals 检查项)."""
     rows: list[list[str]] = []
     header: list[str] | None = None
     for raw in text.split("\n"):
@@ -1603,6 +1603,14 @@ SECTION_ALIASES = {
     "人工发布检查": ["Manual release checklist"],
     "断言强度 lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
     "断言强度 Lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
+    "断言强度 lint": ["Assertion-strength lint summary", "Assertion strength lint"],
+    "结论": ["Decision", "Verdict", "Conclusion"],
+    "执行设计范围": ["Execution design scope"],
+    "功能用例执行归属映射": ["Functional case ownership mapping"],
+    "接口测试用例": ["API test cases"],
+    "字段覆盖矩阵": ["Field coverage matrix"],
+    "自动化文件映射": ["Automation file mapping"],
+    "执行 Profile 计划": ["Execution profile plan"],
 }
 
 FIELD_ALIASES = {
@@ -1766,10 +1774,10 @@ def precheck_case_design_format(feature: str) -> list[str]:
             continue
         if not has_section(md, "功能测试用例"):
             continue
-        if contains_any(md, ["是否自动化"]):
-            warnings.append(f"{rel_display(md)}: uses the legacy column '是否自动化' — must be '建议执行归属'")
-        if not contains_any(md, ["执行归属", "execution_candidate", "建议执行归属"]):
-            warnings.append(f"{rel_display(md)}: missing the '建议执行归属' column")
+        if contains_any(md, ["是否自动化", "Automated?", "Is automated"]):
+            warnings.append(f"{rel_display(md)}: uses the legacy column 是否自动化 — use the execution-owner column instead")
+        if not contains_any(md, ["执行归属", "execution_candidate", "建议执行归属", "Execution owner", "Suggested owner"]):
+            warnings.append(f"{rel_display(md)}: missing the execution-owner column")
     return warnings
 
 
@@ -1782,13 +1790,13 @@ def validate_case_design(artifacts: list[Path]) -> list[str]:
             errors.append(f"missing file {rel_display(path)}")
             continue
         if not has_section(path, "功能测试用例"):
-            errors.append(f"{rel_display(path)} is missing 功能测试用例")
+            errors.append(f"{rel_display(path)} is missing the functional test cases section")
         if not contains_any(path, ["优先级", "priority"]):
             errors.append(f"{rel_display(path)} is missing priority fields")
-        if not contains_any(path, ["执行归属", "execution_candidate", "建议执行归属"]):
+        if not contains_any(path, ["执行归属", "execution_candidate", "建议执行归属", "Execution owner", "Suggested owner"]):
             errors.append(f"{rel_display(path)} is missing execution ownership fields")
         if not has_any_section(path, ["风险和不覆盖项", "风险与覆盖缺口"]):
-            errors.append(f"{rel_display(path)} is missing 风险和不覆盖项 / 风险与覆盖缺口")
+            errors.append(f"{rel_display(path)} is missing the risks and uncovered areas section")
     return errors
 
 
@@ -1853,7 +1861,7 @@ def validate_review_artifacts(
             errors.append("explicit decision does not match review artifact conclusion")
         return errors, decision_arg
     if len(parsed) != 1:
-        errors.append("review decision must be provided via --decision or a single ## 结论 token in artifacts")
+        errors.append("review decision must be provided via --decision or a single ## 结论 / Decision token in artifacts")
         return errors, None
     return errors, next(iter(parsed))
 
@@ -1875,9 +1883,9 @@ def validate_execution_report(artifacts: list[Path]) -> list[str]:
         if path.suffix != ".md":
             continue
         if not has_section(path, "执行 Profile"):
-            errors.append(f"{rel_display(path)} is missing 执行 Profile")
+            errors.append(f"{rel_display(path)} is missing the execution profile section")
         if not has_section(path, "测试执行结果"):
-            errors.append(f"{rel_display(path)} is missing 测试执行结果")
+            errors.append(f"{rel_display(path)} is missing the test results section")
     return errors
 
 
@@ -1906,7 +1914,7 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
                 break
         if body is None:
             errors.append(
-                f"{rel_display(path)} 缺少 `## 人工发布检查` —— "
+                f"{rel_display(path)} is missing the `## 人工发布检查` (manual release checklist) section — "
                 "release profile requires a per-item pre-release confirmation, not just a profile label"
             )
             continue
@@ -1934,7 +1942,7 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
                 continue
             if not RELEASE_CONCLUSION_RE.search(cells[1]):
                 errors.append(f"{rel_display(path)} manual check item '{item}' has an unrecognizable conclusion (use pass/fail/confirmed/N-A)")
-            if not cells[2] or cells[2] in {"-", "无", "TBD"}:
+            if not cells[2] or cells[2] in {"-", "无", "TBD", "none", "n/a"}:
                 errors.append(f"{rel_display(path)} manual check item '{item}' has no evidence (who + when / id / screenshot)")
     if not found and errors:
         return errors
@@ -1966,7 +1974,7 @@ def validate_final_report(artifacts: list[Path]) -> list[str]:
         ]
         if not has_any_section(path, lint_section_titles):
             errors.append(
-                f"{rel_display(path)} is missing 断言强度 lint 摘要 — "
+                f"{rel_display(path)} is missing the assertion-strength lint summary — "
                 "report must include the assertion-strength lint summary "
                 "(mode + total / new vs baseline). See assertion-strength.md §5."
             )
@@ -2427,7 +2435,7 @@ def report_source_fingerprint(md_text: str) -> str:
     the generator embeds this hash as <meta name="qa-source-sha256">, and
     CLOSE-GATE-12 recomputes it here to prove the HTML was generated from the
     CURRENT result.md (a stale same-named HTML cannot carry the right hash).
-    The 可视化报告 link line / uploaded URL / UPLOAD_BLOCKED marker are
+    The 可视化报告 (visual report) link line / uploaded URL / UPLOAD_BLOCKED marker are
     excluded because they are written back AFTER generation.
     """
     lines = [
@@ -2450,7 +2458,7 @@ def html_report_errors(state: dict[str, Any]) -> list[str]:
          execution result.md (the generator's output-naming contract). Catches
          "wrote result.md, skipped the report".
       2. **reconciliation**: the HTML contains neither the generator-rendered
-         orange `条数对账不一致` warning nor a `无截图` placeholder
+         orange `条数对账不一致` (count mismatch) warning nor a `无截图` (no screenshot) placeholder
          (`class="fd-noshot"`). Both strings are emitted ONLY by
          scripts/qa-html-report.py when the result.md detail tables do not
          reconcile with the execution counts / screenshots — hand-written
@@ -2482,7 +2490,7 @@ def html_report_errors(state: dict[str, Any]) -> list[str]:
     if not ref:
         errors.append(
             f"{rel_display(result_md)} does not link back a *-full-qa-report-*.html — "
-            "generate the report and write the 可视化报告 line"
+            "generate the report and write the 可视化报告 (visual report) line"
         )
         report_path = None
     else:
@@ -2501,13 +2509,13 @@ def html_report_errors(state: dict[str, Any]) -> list[str]:
                 content = ""
             if "条数对账不一致" in content:
                 errors.append(
-                    f"{rel_display(report_path)} renders 条数对账不一致 warning — "
-                    "失败/Skip 明细未对齐执行数，补齐 result.md 后重新生成"
+                    f"{rel_display(report_path)} renders the 条数对账不一致 (count mismatch) warning — "
+                    "failed/Skip rows are not aligned with the execution count; fill in result.md then regenerate"
                 )
             if 'class="fd-noshot"' in content:
                 errors.append(
-                    f"{rel_display(report_path)} renders 无截图 placeholder — "
-                    "失败行未匹配到截图，回查 test-results 保留与 Case ID 命名"
+                    f"{rel_display(report_path)} renders the 无截图 (no screenshot) placeholder — "
+                    "no screenshot matched the failing rows; check what test-results kept and the Case ID naming"
                 )
             # Content binding: the embedded fingerprint must match the
             # CURRENT result.md — a stale same-named HTML cannot pass.
@@ -2547,7 +2555,7 @@ def html_report_errors(state: dict[str, Any]) -> list[str]:
             errors.append(
                 f"published URL filename {url_name} does not match the linked "
                 f"report {ref.group(1)} — stale link; republish this round's report "
-                "and update the 可视化报告 line"
+                "and update the 可视化报告 (visual report) line"
             )
     return errors
 
@@ -2557,11 +2565,11 @@ PERF_METRIC_KEYS = ("p50_ms", "p95_ms", "p99_ms", "error_rate", "rps")
 
 
 def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -> list[str]:
-    """[CLOSE-GATE-14] 压测/容量结果。
+    """[CLOSE-GATE-14] Performance / capacity results.
 
-    manifest 里没写 performance 段就完全不触发 —— 压测要真环境、要时间窗，不能默认开。
-    写了就必须给结果：每个声明的场景一份 JSON，指标齐、不超阈值、verdict=pass，
-    且最终报告里有 `## 性能结果` 段。opt_out 必须写理由。
+    With no performance block in the manifest nothing triggers at all — load tests need a real environment and a time window, so they are off by default.
+    Once declared, results are mandatory: one JSON per declared scenario, every metric present, within thresholds, verdict=pass,
+    and a `## 性能结果` (performance results) section in the final report. An opt-out needs a stated reason.
     """
     errors: list[str] = []
     if not isinstance(manifest, dict):
@@ -2608,7 +2616,7 @@ def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -
         if not result_path.exists():
             errors.append(
                 f"[CLOSE-GATE-14] {label}: missing perf result {rel_display(result_path)}"
-                f"（跑一次 k6 并把结果落到这个路径，或把该场景从 performance.scenarios 移除）"
+                f"(run k6 once and write the result to this path, or drop that scenario from performance.scenarios)"
             )
             continue
         try:
@@ -2648,9 +2656,9 @@ def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -
         if normalize_text(data.get("verdict")) != "pass":
             errors.append(f"[PERF-RESULT] {label}: verdict must be `pass`, got `{data.get('verdict') or '-'}`")
         if isinstance(data.get("duration_s"), (int, float)) and data["duration_s"] < 5:
-            errors.append(f"[PERF-RESULT] {label}: duration_s < 5s，太短的结果不能当证据")
+            errors.append(f"[PERF-RESULT] {label}: duration_s < 5s, a result that short is no evidence")
 
-    # 最终报告必须收口性能数据，避免「跑了但没人看见」
+    # The final report must carry the performance numbers, so nothing is run but never seen
     report_artifacts = [ROOT / value for value in (state.get("nodes", {}).get("report", {}) or {}).get("artifacts", [])]
     report_text = ""
     for art in report_artifacts:
@@ -2659,18 +2667,18 @@ def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -
         except OSError:
             continue
     if "## 性能结果" not in report_text and "## Performance results" not in report_text:
-        errors.append("[PERF-REPORT] 声明了压测，最终报告必须含 `## 性能结果` 段（一行一个场景）")
+        errors.append("[PERF-REPORT] performance was declared, so the final report must contain a `## 性能结果` section (one line per scenario)")
     else:
         for name in names:
             if name not in report_text:
-                errors.append(f"[PERF-REPORT] 报告的性能结果里没有场景 `{name}`")
+                errors.append(f"[PERF-REPORT] the report's performance section has no scenario `{name}`")
     return errors
 
 
 def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     """Close-gate validation. Each emitted error is prefixed with a stable id
     ([CLOSE-GATE-01] … [CLOSE-GATE-12]) that maps 1:1 to the checklist in
-    qa-skill/SKILL.md §强约束.
+    qa-skill/SKILL.md §hard constraints.
     """
     errors: list[str] = []
 
@@ -2685,10 +2693,10 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
         errors.append("[CLOSE-GATE-02] report node must be completed before close gate")
 
     # [CLOSE-GATE-03] each required node must be done
-    # 2026-08-20 实测的漏洞：原清单没有 gap-analysis 与 behavior-model，而
-    # INITIAL_NODES 允许直接从 case-design 起步 → **整套 behavior-model + obligation
-    # 机制可以被完全绕过还能关单**。加进来；键不存在的老 workflow（建于该节点存在之前）
-    # 只 warn 不阻断，避免存量一刀切。
+    # A gap measured on 2026-08-20: the old checklist had neither gap-analysis nor behavior-model, while
+    # INITIAL_NODES allowed starting straight at case-design -> **the whole behavior-model + obligation
+    # mechanism could be bypassed completely and the case still closed**. They are in the list now; older workflows
+    # without the key (built before that node existed) only warn, so existing ones are not cut off at once.
     for node in [
         "gap-analysis",
         "behavior-model",
@@ -2703,13 +2711,13 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
         entry = state["nodes"].get(node)
         if entry is None:
             continue
-        # 宽限老 workflow：`behavior-model` 是后加的节点，load_state 会把它补进已有
-        # state（status=not_started）。判据用「后续节点已 done 但它没开始」——
-        # 那说明这条 workflow 建于该节点存在之前，不是有人跳过它。
+        # Grace for old workflows: `behavior-model` was added later, and load_state fills it into existing
+        # state (status=not_started). The test is later nodes done but this one never started —
+        # which means the workflow predates that node rather than someone skipping it.
         if (node == "behavior-model" and entry.get("status") == "not_started"
                 and state["nodes"].get("case-design", {}).get("status") == "done"):
-            print("  ⚠ [CLOSE-GATE-03] 本 workflow 建于 behavior-model 节点存在之前，"
-                  "本次不校验它；新需求一律要求 done")
+            print("  ⚠ [CLOSE-GATE-03] this workflow predates the behavior-model node,"
+                  " so it is not checked this time; new requirements always require it to be done")
             continue
         if entry.get("status") != "done":
             errors.append(f"[CLOSE-GATE-03] required node {node} is not done")
@@ -2759,7 +2767,7 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     for err in validate_final_report(report_artifacts):
         errors.append(f"[CLOSE-GATE-07] {err}")
 
-    # [CLOSE-GATE-13] release profile 的人工发布检查
+    # [CLOSE-GATE-13] the manual release checklist for the release profile
     if last_profile == "release":
         for err in validate_release_manual_checks(report_artifacts):
             errors.append(f"[CLOSE-GATE-13] {err}")
@@ -2783,15 +2791,15 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     # Every HTTPRunner step must carry an `${rt($response)}` validate or be
     # explicitly exempted via `# rt-exempt: <reason>`. Always strict — perf
     # monitoring is not opt-in.
-    # feature 作用域：2026-08-19 实测 can-close <新feature> 会被 demo-a 的
-    # 存量违规（含自称 planned 的占位文件）堵死 —— 与本次需求无关的债不该拦别人关单。
+    # Feature scope: measured on 2026-08-19, can-close <new feature> was blocked by demo-a's
+    # legacy violations (including placeholder files calling themselves planned) — debt unrelated to this requirement must not block someone else's close.
     for err in httprunner_rt_lint_errors(state.get("feature")):
         errors.append(f"[CLOSE-GATE-10] {err}")
 
     # [CLOSE-GATE-11] Lighthouse perf coverage in execution report
     # See .agents/skills/qa-skill/references/core/performance-monitoring.md §3/§4.
     # If the feature has a registered pages.<feature>.ts the execution report
-    # must contain a §Lighthouse 性能监控 section; if not, an explicit
+    # must contain a §Lighthouse performance monitoring section; if not, an explicit
     # LH_OPT_OUT marker with a reason must be present.
     for err in lighthouse_coverage_errors(state):
         errors.append(f"[CLOSE-GATE-11] {err}")
@@ -2801,7 +2809,7 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     for err in html_report_errors(state):
         errors.append(f"[CLOSE-GATE-12] {err}")
 
-    # [CLOSE-GATE-14] 压测结果：manifest 声明了 performance 才触发，见 docs/PERFORMANCE.md
+    # [CLOSE-GATE-14] Performance results: only triggered when the manifest declares performance, see docs/PERFORMANCE.md
     for err in performance_errors(state, locals().get("manifest")):
         errors.append(err if err.startswith("[") and not err.startswith("[CLOSE-GATE") else err)
 
@@ -2889,11 +2897,11 @@ def do_enter(args: argparse.Namespace) -> None:
         ensure_node_in_progress(state, node)
         save_state(path, state)
         succeed("PASS: node entered", status_lines(state, path))
-    # 重跑通道：execution / report 是天然会跑多轮的节点（先 quick 摸底、再 full 收口；
-    # 或修完缺陷重跑一轮）。2026-08-20 实测发现 —— execution 用 quick 完成后，
-    # `enter execution` 被拒、也没有别的路径，**唯一办法是删掉 workflow 重放**，
-    # 那会丢掉整条审计轨迹。这不是设计意图，是缺口。
-    # 允许重入已 done 的 execution/report，并把上一轮完成记录归档到 rounds 里。
+    # Re-run channel: execution / report naturally run several rounds (a quick pass first, then a full one;
+    # or one more round after fixing defects). Measured on 2026-08-20 -- once execution finished with quick,
+    # `enter execution` was refused and there was no other path, **the only way was deleting the workflow and replaying it**,
+    # which loses the whole audit trail. That is a gap, not the intent.
+    # Allow re-entering a done execution/report and archiving the previous round into rounds.
     RERUNNABLE = {"execution", "report"}
     entry = state["nodes"].get(node) or {}
     if current != node and node in RERUNNABLE and entry.get("status") == "done":
@@ -2907,8 +2915,8 @@ def do_enter(args: argparse.Namespace) -> None:
         for later in STATE_NODES[STATE_NODES.index(node) + 1:]:
             if state["nodes"].get(later, {}).get("status") == "done":
                 state["nodes"][later]["status"] = "not_started"
-        print(f"  ⚠ 重入 {node}（第 {len(entry['rounds']) + 1} 轮）—— 上一轮记录已归档到 rounds，"
-              f"其后节点重置为 not_started")
+        print(f"  ⚠ re-entering {node} (round {len(entry['rounds']) + 1}) — the previous round is archived in rounds,"
+              f" and the nodes after it are reset to not_started")
         ensure_node_in_progress(state, node)
         save_state(path, state)
         succeed("PASS: node re-entered", status_lines(state, path))
@@ -2938,18 +2946,18 @@ def do_enter(args: argparse.Namespace) -> None:
 
 
 def _generate_cases_review_html(feature: str) -> None:
-    """case-design 完成后，自动生成一份合并 HTML 用例给用户 review。
+    """After case-design completes, generate a merged HTML case sheet for human review.
 
-    运行 scripts/gen-cases-report.py <feature>（best-effort），并 surface HTML 路径，
-    使「生成/更新功能用例」时总能拿到一份可 review 的 HTML 产物。
-    生成失败（缺 python/脚本等）只告警、不阻断门禁。
+    Runs scripts/gen-cases-report.py <feature> (best effort) and surfaces the HTML path, so that
+    generating or updating functional cases always leaves a reviewable HTML artifact.
+    A failure (missing python, missing script) only warns and never blocks the gate.
     """
     gen = REPO_ROOT / "scripts" / "gen-cases-report.py"
     if not gen.exists():
         return
     html_rel = f"tests/qa/reports/{feature}/{feature}-cases-review.html"
     md_rel = f"tests/qa/reports/{feature}/ALL-CASES.md"
-    print("--- 用例 HTML review（供用户 review）---")
+    print("--- case HTML review (for human review) ---")
     try:
         proc = subprocess.run(
             [sys.executable, "scripts/gen-cases-report.py", feature],
@@ -2959,16 +2967,16 @@ def _generate_cases_review_html(feature: str) -> None:
             timeout=120,
         )
         if proc.returncode == 0 and (REPO_ROOT / html_rel).exists():
-            print(f"  已生成: {html_rel}")
-            print(f"  合并 MD: {md_rel}")
-            print(f"  打开: open {html_rel}")
+            print(f"  generated: {html_rel}")
+            print(f"  merged MD: {md_rel}")
+            print(f"  open: open {html_rel}")
         else:
             tail = (proc.stderr or proc.stdout or "").strip().splitlines()
-            print(f"  [warn] 生成失败，可手动运行: python3 scripts/gen-cases-report.py {feature}")
+            print(f"  [warn] generation failed, run it manually: python3 scripts/gen-cases-report.py {feature}")
             if tail:
                 print("  " + tail[-1])
     except Exception:
-        print(f"  [warn] 未能自动生成，可手动运行: python3 scripts/gen-cases-report.py {feature}")
+        print(f"  [warn] could not generate it automatically, run it manually: python3 scripts/gen-cases-report.py {feature}")
 
 
 def baseline_spec_path(feature):
@@ -2980,40 +2988,40 @@ def baseline_snapshot_path(feature, label):
 
 
 def baseline_before_errors(feature: str) -> list[str]:
-    """development 门禁：开发开始前必须有 `before` 行为快照，否则事后无从 diff。
+    """development gate: a `before` behavior snapshot is required before development starts, otherwise there is nothing to diff.
 
-    2026-08-19 复盘结论：漏测的根因是「应测集合」不可枚举，靠补用例类型永远差一个
-    没想到的形状。唯一对未知形状也有效的机制是差分 —— 但差分要求**开发前**就抓基线，
-    错过这个时间点就永远补不回来。所以它必须是 development 的前置硬门禁。
+    Conclusion from the 2026-08-19 review: the root cause of missed coverage is that the set of things to test
+    cannot be enumerated -- enumerating case types always misses one shape nobody thought of. The only mechanism
+    that also works on unknown shapes is a diff, and a diff needs a baseline **before** development; miss that
     """
     if not baseline_spec_path(feature).exists():
         return [
-            f"缺行为快照 probe 声明：tests/qa/functional/{feature}/00-baseline-probes.yaml",
-            "  差分是唯一对「没想到的行为」也有效的兜底；没有它，回归只能靠列用例（列不全）",
+            f"missing the behavior-snapshot probe declaration: tests/qa/functional/{feature}/00-baseline-probes.yaml",
+            "  a diff is the only backstop that also works on behaviors nobody thought of; without it regression can only list cases (incomplete)",
         ]
     snap = baseline_snapshot_path(feature, "before")
     if not snap.exists():
         return [
-            f"缺开发前行为快照：{snap.relative_to(REPO_ROOT)}",
-            f"  先跑: python3 scripts/baseline.py capture {feature} --label before --include-mutating",
-            "  开发开始后再抓就不是基线了 —— 这个时间点错过无法补救",
+            f"missing the pre-development behavior snapshot: {snap.relative_to(REPO_ROOT)}",
+            f"  run first: python3 scripts/baseline.py capture {feature} --label before --include-mutating",
+            "  a snapshot taken after development starts is not a baseline, and missing this point in time cannot be fixed later",
         ]
     return []
 
 
 def baseline_diff_errors(feature: str) -> list[str]:
-    """execution 门禁：before → after 的非预期行为差异必须为 0。
+    """execution gate: the unexpected before -> after behavior diff must be zero.
 
-    「需求没说要变的，就必须不变」。预期内变更写进 00-baseline-probes.yaml 的
-    expected_changes 白名单，其余一律 BLOCK。
+    \"What the requirement did not ask to change must not change\". Expected changes go on the
+    expected_changes allowlist in 00-baseline-probes.yaml; everything else BLOCKs.
     """
     if not baseline_spec_path(feature).exists():
         return []
     for label in ("before", "after"):
         if not baseline_snapshot_path(feature, label).exists():
             return [
-                f"缺 `{label}` 行为快照，无法做差分回归",
-                f"  跑: python3 scripts/baseline.py capture {feature} --label {label} --include-mutating",
+                f"missing the `{label}` behavior snapshot, so no diff regression is possible",
+                f"  run: python3 scripts/baseline.py capture {feature} --label {label} --include-mutating",
             ]
     out_rel = f"tests/qa/reports/{feature}/baseline-diff.md"
     proc = subprocess.run(
@@ -3022,30 +3030,30 @@ def baseline_diff_errors(feature: str) -> list[str]:
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=300,
     )
     stdout = proc.stdout or ""
-    print("--- 行为差分 ---")
+    print("--- behavior diff ---")
     for line in stdout.strip().splitlines()[:6]:
         print("  " + line)
-    print(f"  报告: {out_rel}")
+    print(f"  report: {out_rel}")
     if proc.returncode == 0:
         return []
     unexpected = [l.strip() for l in stdout.splitlines() if "→" in l]
     return [
-        "存在非预期行为变更（需求没说要变，但变了）—— 要么修，要么写进 expected_changes 白名单并说明原因：",
-        f"  详见 {out_rel}",
+        "unexpected behavior changes exist (the requirement did not ask for them, but they happened) — either fix them or add them to the expected_changes allowlist with a reason:",
+        f"  details: {out_rel}",
     ]
 
 
 def qa_gate_paths_errors(artifacts: list[Path]) -> list[str]:
-    """G1/G2 的路径直检兜底：feature 还没有 functional 目录时，直接检本次提交的文档。
+    """Path-level backstop for G1/G2: when the feature has no functional directory yet, check the documents submitted this round directly.
 
-    2026-08-19 端到端实测：全新需求跑 gap-analysis 时 functional 目录尚不存在，
-    audit-all 的 domain 列表里没有它 → 原实现 `row is None` 直接 return []
-    → 门禁在最需要它的时刻静默关闭（实测「无条款编号 + 风险=TBD」被放行）。
+    Measured end to end on 2026-08-19: for a brand-new requirement the functional directory does not exist at
+    gap-analysis, the audit-all domain list omits it -> the old implementation returned [] on `row is None`
+    -> the gate shut itself off exactly when it was needed most (measured: no clause id plus a TBD risk section passed).
     """
     rels = [str(p.relative_to(REPO_ROOT)) for p in artifacts
             if p.exists() and p.suffix == ".md" and str(p).startswith(str(REPO_ROOT))]
     if not rels:
-        return ["gap-analysis 未提交任何 .md 产物，G1/G2 无法取材 —— 不允许无产物通过"]
+        return ["gap-analysis submitted no .md artifact, so G1/G2 have nothing to read — passing with no artifact is not allowed"]
     code = (
         "import json,importlib.util as u;"
         "s=u.spec_from_file_location('g','scripts/qa-gates.py');m=u.module_from_spec(s);s.loader.exec_module(m);"
@@ -3056,24 +3064,24 @@ def qa_gate_paths_errors(artifacts: list[Path]) -> list[str]:
     try:
         r = json.loads(proc.stdout)
     except Exception:
-        return [f"G1/G2 路径直检未能运行：{(proc.stderr or '').strip().splitlines()[-1:] or '未知'}"]
-    print(f"--- G1/G2（路径直检，feature 尚无 functional 目录）--- "
-          f"条款 {len(r['declared'])} 个 / 受检章节 {r['checked_sections']} 个")
+        return [f"the G1/G2 path-level check could not run: {(proc.stderr or '').strip().splitlines()[-1:] or 'unknown'}"]
+    print(f"--- G1/G2 (path-level check, the feature has no functional directory yet) --- "
+          f"clauses {len(r['declared'])} / sections checked {r['checked_sections']}")
     for w in r.get("warns") or []:
         print(f"  ⚠ {w}")
     errs = list(r.get("errors") or [])
     if errs:
-        errs.insert(0, "flow 通用门禁 G1/G2 未通过（路径直检）：")
+        errs.insert(0, "the generic flow gates G1/G2 failed (path-level check):")
     return errs
 
 
 def qa_gate_errors(feature: str, phase: str, artifacts: list[Path] | None = None) -> list[str]:
-    """flow 通用门禁 G1/G2（feature 无关，零新增声明文件）。
+    """Generic flow gates G1/G2 (feature-agnostic, no new declaration file).
 
-    2026-08-19 flow 审计：原有 validator 全部只校验「文档里有没有这个标题」，
-    没有一个看内容 —— 于是「风险和不覆盖项」写个「无」就能过，整条 flow 对漏测透明。
-      G1 需求条款编号必须被 case 引用（gap-analysis 阶段先卡「有没有条款编号」）
-      G2 受保护章节不允许只写占位词
+    2026-08-19 flow audit: every previous validator only checked \"does the document carry this heading\",
+    none of them looked at content — so writing \"none\" under \"risks and uncovered areas\" passed, and the whole flow was blind to missed coverage.
+      G1: requirement clause ids must be referenced by cases (at gap-analysis it only checks that clause ids exist)
+      G2: protected sections may not hold only a placeholder
     """
     script = REPO_ROOT / "scripts" / "qa-gates.py"
     if not script.exists():
@@ -3085,31 +3093,31 @@ def qa_gate_errors(feature: str, phase: str, artifacts: list[Path] | None = None
     try:
         rows = json.loads(proc.stdout)
     except Exception:
-        return [f"qa-gates 未能运行：{(proc.stderr or proc.stdout or '').strip().splitlines()[-1:] or '未知'}"]
+        return [f"qa-gates could not run: {(proc.stderr or proc.stdout or '').strip().splitlines()[-1:] or 'unknown'}"]
     row = next((r for r in rows if r.get("domain") == feature), None)
     if row is None:
-        # 不允许静默跳过：退化为对本次提交产物的路径直检
+        # Never skip silently: degrade to a path-level check over this round's artifacts
         return qa_gate_paths_errors(artifacts or [])
     errs: list[str] = []
     if phase == "gap-analysis":
-        # 这个阶段只卡「有没有条款编号」——用例还没写，不该要求已被引用
+        # At this stage only the presence of clause ids matters, since cases are not written yet
         if not row.get("declared"):
-            errs.append("需求文档里没有任何条款编号（AC-n / US-n / FLOW-x）—— "
-                        "覆盖率将无法计算、漏测不可见；给条款编号是 gap-analysis 的本职")
+            errs.append("the requirement documents declare no clause ids (AC-n / US-n / FLOW-x) — "
+                        "coverage cannot be computed and missed coverage stays invisible; assigning clause ids is gap-analysis's own job")
     else:
         errs.extend(row.get("errors") or [])
     errs.extend((row.get("g2") or {}).get("errors") or [])
     if errs:
-        errs.insert(0, "flow 通用门禁 G1/G2 未通过（详见 python3 scripts/qa-gates.py audit-all）：")
+        errs.insert(0, "the generic flow gates G1/G2 failed (see python3 scripts/qa-gates.py audit-all):")
     return errs
 
 
 def qa_gate_g3_g4_errors(feature: str, artifacts: list[Path], phase: str,
                          profile: str | None = None) -> list[str]:
-    """G3 逐条判定+证据 / G4 数字自洽 —— 只针对**本次提交的报告**判 error。
+    """G3 per-case verdict plus evidence / G4 numeric consistency — errors only for **the report submitted this round**.
 
-    历史执行报告是当时的快照（实测 8/04 的报告写 83 条在当时是对的），
-    用今天的 SoT 去判它不自洽会冤枉人，所以 audit-all 扫历史只 warn，这里才 error。
+    A historical report is a snapshot of that moment (measured: a report claiming 83 on 08/04 was right then),
+    and judging it against today's SoT would blame the wrong person, so audit-all only warns over history while this check errors.
     """
     script = REPO_ROOT / "scripts" / "qa-gates.py"
     if not script.exists():
@@ -3131,25 +3139,25 @@ def qa_gate_g3_g4_errors(feature: str, artifacts: list[Path], phase: str,
     try:
         data = json.loads(proc.stdout)
     except Exception:
-        return [f"G3/G4 未能运行：{(proc.stderr or '').strip().splitlines()[-1:] or '未知'}"]
+        return [f"G3/G4 could not run: {(proc.stderr or '').strip().splitlines()[-1:] or 'unknown'}"]
     r3, r4, r6 = data["g3"], data["g4"], data.get("g6") or {}
-    print(f"--- G3 逐条判定 --- SoT {r3['sot']} 条 / 本次报告已判定 {r3['judged']} 条"
-          + (f"，分布 {r3['verdicts']}" if r3.get("verdicts") else ""))
-    print(f"--- G4 数字自洽 --- 检查 {r4['claims_checked']} 处用例总数断言")
+    print(f"--- G3 per-case verdicts --- SoT {r3['sot']} / judged in this report {r3['judged']}"
+          + (f", breakdown {r3['verdicts']}" if r3.get("verdicts") else ""))
+    print(f"--- G4 numeric consistency --- {r4['claims_checked']} case-total claim(s) checked")
     if r6.get("need"):
-        print(f"--- G6 接口证据 --- 接口层用例有判定 {r6['need']} 条 / 已固化断言载荷 "
-              f"{r6['with_evidence']} 条")
+        print(f"--- G6 interface evidence --- interface-layer cases with a verdict {r6['need']} / with an asserted payload "
+              f"{r6['with_evidence']}")
     errs = (list(r3.get("errors") or []) + list(r4.get("errors") or [])
             + list(r6.get("errors") or []))
     for w in (r3.get("warns") or []) + (r4.get("warns") or []) + (r6.get("warns") or []):
         print(f"  ⚠ {w}")
     if errs:
-        errs.insert(0, f"flow 通用门禁 G3/G4/G6 未通过（{phase}）：")
+        errs.insert(0, f"the generic flow gates G3/G4/G6 failed ({phase}):")
     return errs
 
 
 def automation_coverage_errors(feature: str) -> list[str]:
-    """G5：标了 Playwright / HTTPRunner 的用例必须真有脚本引用它，且不能是同质空心壳。"""
+    """G5: a case marked Playwright / HTTPRunner must really be referenced by a script, and must not be a homogeneous hollow shell."""
     script = REPO_ROOT / "scripts" / "qa-gates.py"
     if not script.exists():
         return []
@@ -3163,27 +3171,27 @@ def automation_coverage_errors(feature: str) -> list[str]:
     try:
         r = json.loads(proc.stdout)
     except Exception:
-        return [f"G5 未能运行：{(proc.stderr or '').strip().splitlines()[-1:] or '未知'}"]
+        return [f"G5 could not run: {(proc.stderr or '').strip().splitlines()[-1:] or 'unknown'}"]
     if not r.get("needs"):
         return []
-    print(f"--- G5 自动化覆盖 --- 需自动化 {r['needs']} 条 / 脚本已覆盖 {r['covered']} 条"
-          + (f" / 同质空心壳排除 {r['stub_cases']} 条" if r.get("stub_cases") else "")
-          + (f" / 已豁免 {r['waived']}" if r.get("waived") else ""))
+    print(f"--- G5 automation coverage --- needs automation {r['needs']} / covered by scripts {r['covered']}"
+          + (f" / excluded as homogeneous stubs {r['stub_cases']}" if r.get("stub_cases") else "")
+          + (f" / waived {r['waived']}" if r.get("waived") else ""))
     for w in r.get("warns") or []:
         print(f"  ⚠ {w}")
     errs = list(r.get("errors") or [])
     if errs:
-        errs.insert(0, "flow 通用门禁 G5 未通过（automation）：")
+        errs.insert(0, "the generic flow gate G5 failed (automation):")
     return errs
 
 
 def negative_control_errors(feature: str) -> list[str]:
-    """第 4 层：红灯自证。断言必须被证明「行为坏掉时会红，且红的原因对」。
+    """Layer 4: red-light proof. An assertion must be shown to go red when the behavior breaks, and for the right reason.
 
-    前三层（断言强度 / 同质空心壳 / [F-MATRIX] 字段路径）都只能证明断言**形式上**
-    指对了地方，证明不了它**真的会红**。2026-08-20 踩到活的一例：TC-D-002 首跑
-    FAIL，但失败原因是错的（异步 异步字段 字段，与被测行为无关）—— 靠读 diff 才发现。
-    它若恰好 PASS，这个断言缺陷就带着绿灯上线了。
+    The first three layers (assertion strength / homogeneous stubs / [F-MATRIX] field paths) only prove the assertion
+    **formally** points at the right place, not that it **really goes red**. Measured live on 2026-08-20: TC-D-002 failed
+    on its first run, but for the wrong reason (an async / field mismatch unrelated to the behavior under test) — only reading the diff revealed it.
+    Had it happened to pass, that assert defect would have shipped with a green light.
     """
     script = REPO_ROOT / "scripts" / "negative-control.py"
     if not script.exists():
@@ -3198,24 +3206,24 @@ def negative_control_errors(feature: str) -> list[str]:
         return []
     if not r.get("required"):
         return []
-    print(f"--- 红灯自证 --- 需自证 {r['required']} 条 / 已自证 {r['proven']} 条"
-          + (f" / 存量基线内 {len(r['grandfathered'])}" if r.get("grandfathered") else ""))
+    print(f"--- red-light proof --- needs proof {r['required']} / proven {r['proven']}"
+          + (f" / inside the legacy baseline {len(r['grandfathered'])}" if r.get("grandfathered") else ""))
     for w in r.get("warns") or []:
         print(f"  ⚠ {w}")
     return list(r.get("errors") or [])
 
 
 def cases_report_freshness_errors(feature: str) -> list[str]:
-    """report 节点门禁：合并产物 / 元文档的用例总数必须与 SoT 一致（gen-cases-report --check）。
+    """report gate: the case total in the merged artifact and meta document must match the SoT (gen-cases-report --check).
 
-    与 _generate_cases_review_html 的区别：那个是 case-design 完成时"生成"（best-effort、
-    只告警）；这个是 report 收口时"校验"（阻断）。中间 SoT 若又改过而没重新生成，
-    报告里的用例总数就会和 SoT 打架 —— 这正是 2026-08-13 demo-b 复盘里 83 vs 85 的坑。
+    Difference from _generate_cases_review_html: that one generates at case-design completion (best effort, warning only);
+    this one validates when report closes (blocking). If the SoT changed afterwards without regenerating, the case total
+    in the report fights the SoT — exactly the 83 vs 85 trap from the 2026-08-13 demo-b review.
     """
     gen = REPO_ROOT / "scripts" / "gen-cases-report.py"
     base = REPO_ROOT / "tests" / "qa" / "functional" / feature
     if not gen.exists() or not base.is_dir():
-        return []  # 该 feature 没有功能用例树（纯接口/性能类），跳过
+        return []  # this feature has no functional case tree (API or performance only), skip
     try:
         proc = subprocess.run(
             [sys.executable, "scripts/gen-cases-report.py", feature, "--check"],
@@ -3225,7 +3233,7 @@ def cases_report_freshness_errors(feature: str) -> list[str]:
             timeout=120,
         )
     except Exception as exc:
-        return [f"用例产物一致性校验未能运行: {exc}"]
+        return [f"the case-artifact consistency check could not run: {exc}"]
     if proc.returncode == 0:
         return []
     stale = [
@@ -3234,11 +3242,11 @@ def cases_report_freshness_errors(feature: str) -> list[str]:
         if "[STALE]" in line
     ]
     if not stale:
-        stale = [(proc.stderr or proc.stdout or "gen-cases-report --check 失败").strip().splitlines()[-1]]
+        stale = [(proc.stderr or proc.stdout or "gen-cases-report --check failed").strip().splitlines()[-1]]
     return [
-        "用例产物滞后于 SoT（report 前必须重新生成）："
+        "case artifacts lag behind the SoT (they must be regenerated before report):"
         + "".join(f"\n    - {s}" for s in stale)
-        + f"\n    修复: python3 scripts/gen-cases-report.py {feature}"
+        + f"\n    fix: python3 scripts/gen-cases-report.py {feature}"
     ]
 
 
@@ -3247,12 +3255,12 @@ def behavior_model_path(feature: str):
 
 
 def validate_behavior_model(feature: str) -> list[str]:
-    """behavior-model 节点门禁：模型必须存在且能派生出 obligations。"""
+    """behavior-model gate: the model must exist and must be able to derive obligations."""
     mp = behavior_model_path(feature)
     if not mp.exists():
         return [
-            f"缺 behavior-model：{mp.relative_to(REPO_ROOT)}",
-            "  行为模型是「该测什么」的唯一机械来源；没有它，覆盖度只能靠人声明、漏测不可见",
+            f"missing behavior-model: {mp.relative_to(REPO_ROOT)}",
+            "  the behavior model is the only mechanical source of what to test; without it coverage is declared by hand and missed coverage stays invisible",
         ]
     proc = subprocess.run(
         [sys.executable, "scripts/derive-obligations.py", feature, "--json"],
@@ -3260,32 +3268,32 @@ def validate_behavior_model(feature: str) -> list[str]:
     )
     if proc.returncode not in (0, 1):
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        return [f"behavior-model 无法派生 obligations：{tail[-1] if tail else '未知错误'}"]
+        return [f"behavior-model could not derive obligations: {tail[-1] if tail else 'unknown error'}"]
     try:
         data = json.loads(proc.stdout)
     except Exception:
-        return ["derive-obligations 输出无法解析"]
+        return ["the derive-obligations output cannot be parsed"]
     if not data.get("total"):
-        return ["behavior-model 派生出 0 条 obligation —— 模型没有描述任何行为要素"]
-    print(f"--- behavior-model --- 派生 {data['total']} 条 obligation")
+        return ["behavior-model derived 0 obligations — the model describes no behavior element"]
+    print(f"--- behavior-model --- derived {data['total']} obligation(s)")
     return []
 
 
 def obligation_coverage_errors(feature: str) -> list[str]:
-    """case-design 门禁：每条 obligation 必须 covered 或 waived，uncovered 不放行。
+    """case-design gate: every obligation must be covered or waived, uncovered ones do not pass.
 
-    这是「杜绝漏测」的核心闸门。2026-08-17 复盘：此前用例靠人凭理解列举，
-    lint 只能查已写用例的形式、查不出该写而没写的 —— 于是连续漏掉
-    exclusive_enum 的转换边（Specific→All 切换后其他 status 触发不了）、
-    number_input 边界（pending 阈值零覆盖）、invariant、capacity 前后端一致性。
+    This is the core gate against missed coverage. From the 2026-08-17 review: cases used to be listed from
+    human understanding, and lint could only check the form of written cases, never what should have been written —
+    so the flow missed, in a row, the exclusive_enum transition edges (after a Specific->All switch no other status
+    could be triggered), number_input boundaries (zero coverage on the pending threshold), invariants, and capacity
     """
     if not behavior_model_path(feature).exists():
-        # 不再静默返回空：behavior-model 节点确实会单独卡，但它**不在关单必需清单里**
-        # （2026-08-20 已补），而且从 case-design 起步的 workflow 根本不经过那个节点。
-        # 静默放过 = 整套 obligation 机制可绕过。这里明确报出来。
-        return [f"缺 behavior-model：{behavior_model_path(feature).relative_to(REPO_ROOT)}",
-                "  没有行为模型就没有「该测什么」的机械来源，obligation 覆盖率无从计算；"
-                "补齐后重跑，或先走 behavior-model 节点"]
+        # No more returning empty silently: the behavior-model node does gate itself, but it is **not on the close checklist**
+        # (added on 2026-08-20), and a workflow starting at case-design never passes that node.
+        # Passing silently = the whole obligation mechanism can be bypassed. Say it out loud here.
+        return [f"missing behavior-model: {behavior_model_path(feature).relative_to(REPO_ROOT)}",
+                "  without a behavior model there is no mechanical source of what to test, so obligation coverage cannot be computed;"
+                " write it and re-run, or go through the behavior-model node first"]
     out_rel = f"tests/qa/reports/{feature}/coverage-obligations.md"
     proc = subprocess.run(
         [sys.executable, "scripts/derive-obligations.py", feature, "--json", "--out", out_rel],
@@ -3295,29 +3303,29 @@ def obligation_coverage_errors(feature: str) -> list[str]:
         data = json.loads(proc.stdout)
     except Exception:
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        return [f"覆盖对账未能运行：{tail[-1] if tail else '未知错误'}"]
+        return [f"the coverage reconciliation could not run: {tail[-1] if tail else 'unknown error'}"]
     total, cov = data.get("total", 0), data.get("covered", 0)
     unc = [r for r in data.get("results", []) if r["state"] == "uncovered"]
-    print(f"--- obligation 覆盖 --- {cov}/{total} covered, {data.get('waived',0)} waived, {len(unc)} uncovered")
-    print(f"  报告: {out_rel}")
+    print(f"--- obligation coverage --- {cov}/{total} covered, {data.get('waived',0)} waived, {len(unc)} uncovered")
+    print(f"  report: {out_rel}")
     if not unc:
         return []
-    lines = [f"obligation 未覆盖 {len(unc)} 条（必须补用例，或在 behavior-model 的 waivers 里显式豁免）："]
+    lines = [f"{len(unc)} obligation(s) uncovered (add cases, or waive them explicitly in the behavior-model waivers):"]
     for r in unc[:15]:
         lines.append(f"  - [{r['kind']}] {r['id']} — {r['desc']}")
     if len(unc) > 15:
-        lines.append(f"  - …另有 {len(unc)-15} 条，详见 {out_rel}")
+        lines.append(f"  - … {len(unc)-15} more, see {out_rel}")
     return lines
 
 
 def case_design_lint_structural_errors(feature: str) -> list[str]:
-    """C1（场景类型合法性）必须阻断 —— 它是别的规则能不能判定的前提。
+    """C1 (scenario type validity) must block — it is the precondition for other rules to decide anything.
 
-    2026-08-19 端到端实测的级联静默失败：场景类型写成「边界值」（C1 判非法但 warn-only
-    放行）时，C10「输入控件必须有边界场景 + 业务错误」跟着失效 —— 它按字符串比对
-    `scenario === '边界场景'`，非法值一律不命中，于是报出误导性的「缺边界场景类用例」。
-    结构规则不阻断 → 依赖它的覆盖规则静默失效，这正是漏测看不见的机制本身。
-    只卡 C1，其余规则保持 warn-only，避免对存量 domain 一刀切。
+    A cascading silent failure measured end to end on 2026-08-19: when the scenario type was written as \"boundary value\"
+    (C1 judged it illegal but only warned), C10 \"an input control needs a boundary scenario plus a business error\" stopped
+    working — it compares the string `scenario === 'boundary scenario'`, illegal values never match, and it reported a misleading
+    \"missing boundary-scenario cases\". A structural rule that does not block -> the coverage rule depending on it fails silently,
+    which is the very mechanism by which missed coverage becomes invisible. Only C1 blocks; the rest stay warn-only, so existing domains are not cut off at once.
     """
     func_dir = REPO_ROOT / "tests" / "qa" / "functional" / feature
     if not func_dir.exists():
@@ -3332,15 +3340,15 @@ def case_design_lint_structural_errors(feature: str) -> list[str]:
         )
         data = json.loads(proc.stdout or "{}")
     except Exception:
-        return []   # lint 不可用时不阻断（与 warn-only 版一致）
+        return []   # when the lint is unavailable do not block (same as the warn-only version)
     c1 = [f for f in data.get("findings", []) if f.get("rule") == "C1"]
     if not c1:
         return []
-    errs = ["case 场景类型非法（C1）—— 这会让 C10 输入控件覆盖判定静默失效，必须先修："]
+    errs = ["illegal case scenario type (C1) — it makes the C10 input-control coverage decision fail silently, fix it first:"]
     for f in c1[:10]:
         errs.append(f"  {f.get('file')}:{f.get('line')} ({f.get('caseId')}) {f.get('msg')}")
     if len(c1) > 10:
-        errs.append(f"  …另有 {len(c1)-10} 条")
+        errs.append(f"  … {len(c1)-10} more")
     return errs
 
 
@@ -3379,18 +3387,18 @@ def _run_case_design_lint_warn_only(feature: str) -> None:
         if by_rule:
             print("  by rule: " + ", ".join(f"{k}={v}" for k, v in sorted(by_rule.items())))
         if errs:
-            print("  详单：npx tsx scripts/lint-case-design.ts --files <md>（warn-only，不阻断本次 review）")
+            print("  full list: npx tsx scripts/lint-case-design.ts --files <md> (warn-only, does not block this review)")
     except Exception:
         # lint unavailable (no tsx/node) or errored — skip silently; gate never broken
         pass
 
 
 def _changed_spec_yaml_files() -> list[str]:
-    """本分支相对集成基线（dev/master）改动过的 Playwright spec + HTTPRunner yaml。
+    """The Playwright specs and HTTPRunner yamls this branch changed relative to the integration baseline (dev/master).
 
-    用 merge-base diff 取「本分支引入的改动」（已提交 + 工作区），只保留 specs/yamls，
-    跳过 `_` 前缀的 scratch 文件。返回 [] 表示拿不到 git/base —— 调用方据此跳过而非全仓扫。
-    这样 fidelity lint 的 review 信号只覆盖本次改动的文件，不混入无关旧问题。
+    A merge-base diff gives the changes this branch introduced (committed plus working tree); only specs/yamls are kept,
+    `_`-prefixed scratch files are skipped. Returning [] means git/base is unavailable — callers then skip rather than scan the whole repo.
+    So the fidelity lint's review signal only covers files changed here and does not mix in unrelated old problems.
     """
     base = None
     for cand in [os.environ.get("QA_LINT_BASE"), "origin/dev", "dev", "origin/master", "master"]:
@@ -3437,7 +3445,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
     (Playwright specs + HTTPRunner yamls) and prints a summary. Mechanizes the §4A
     handoff anti-drift gates so "green ≠ covered" and the multi-copy / ambiguous-key
     drifts are surfaced at automation review:
-      S1 空心桩 · S2 模糊键导航 · S3 spec 写死实例值 · S4 inline-skip 显式计入 · Y1 yaml 单源。
+      S1 hollow stub · S2 fuzzy-key navigation · S3 spec hardcodes instance values · S4 inline-skip counted explicitly · Y1 single source for yaml.
     Scoped to changed files (not a full-repo scan) so unrelated pre-existing findings
     don't pollute the review signal. Any failure (missing tsx/node, timeout) is
     swallowed so the gate is never broken.
@@ -3445,7 +3453,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
     changed = _changed_spec_yaml_files()
     if not changed:
         print("--- spec/yaml fidelity lint (warn-only · S1/S2/S3·Y1/S4) ---")
-        print("  跳过：未检测到本分支改动的 spec/yaml（避免全仓扫描混入无关旧问题）")
+        print("  skipped: no spec/yaml changed by this branch (avoids scanning the whole repo and mixing in unrelated old problems)")
         return
     try:
         proc = subprocess.run(
@@ -3458,7 +3466,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
         data = json.loads(proc.stdout or "{}")
         errs = data.get("errors", 0)
         warns = data.get("warns", 0)
-        print("--- spec/yaml fidelity lint (warn-only · 仅本分支改动文件 · S1 空心桩/S2 导航键/S3·Y1 单源/S4 inline-skip) ---")
+        print("--- spec/yaml fidelity lint (warn-only · this branch's changed files only · S1 hollow stub / S2 navigation keys / S3·Y1 single source / S4 inline-skip) ---")
         print(f"  {data.get('files', 0)} changed file(s): {errs} error(s) + {warns} warn(s)")
         by_rule: dict[str, int] = {}
         for f in data.get("findings", []):
@@ -3466,7 +3474,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
         if by_rule:
             print("  by rule: " + ", ".join(f"{k}={v}" for k, v in sorted(by_rule.items())))
         if errs:
-            print("  S1 空心桩=error：跑绿但未断言 AC，须补真断言或标注。详单：npx tsx scripts/lint-spec-fidelity.ts --files <改动文件>（warn-only，不阻断本次 review）")
+            print("  S1 hollow stub = error: it runs green without asserting an AC; add real assertions or annotate. Full list: npx tsx scripts/lint-spec-fidelity.ts --files <changed file> (warn-only, does not block this review)")
     except Exception:
         pass
 
@@ -3491,9 +3499,9 @@ def do_complete(args: argparse.Namespace) -> None:
         )
     apply_scope(state, args.frontend, args.backend)
 
-    # 作者与评审人的身份必须可追溯：review 节点要拿它来判「是否换了人」。
-    # case-design / execution-design 是会被审的两个节点，缺作者会在 review 阶段变成死结，
-    # 所以在它完成时就拦住，而不是等到后面再让人回头补。
+    # Author and reviewer identity must be traceable: the review node uses it to decide whether the reviewer changed.
+    # case-design / execution-design are the two reviewed nodes, and a missing author becomes a dead end at review,
+    # so it is blocked when the node completes rather than asking people to come back and fill it in later.
     global CURRENT_AUTHOR, CURRENT_REVIEWER
     CURRENT_AUTHOR = normalize_text(getattr(args, "author", None)) or normalize_text(
         os.environ.get("QA_AUTHOR")
@@ -3503,8 +3511,8 @@ def do_complete(args: argparse.Namespace) -> None:
         fail(
             f"Feature: {feature}\nNode: {node}",
             [
-                f"节点 {node} 必须声明作者：--author <你的 id> 或导出 QA_AUTHOR",
-                "原因：紧随其后的 review 节点要靠作者判定「是否换人自审」；这里不记录，后面无法证明",
+                f"node {node} must declare its author: --author <your id>, or export QA_AUTHOR",
+                "reason: the review node right after it relies on the author to tell whether the same person reviewed their own work; unrecorded here, it cannot be proven later",
             ],
             ["scripts/qa.sh complete <feature> <node> --author <id> ..."],
         )
@@ -3534,7 +3542,7 @@ def do_complete(args: argparse.Namespace) -> None:
         errors = validate_behavior_model(feature)
         if errors:
             fail(f"Feature: {feature}\nNode: {node}", errors,
-                 ["补齐 tests/qa/functional/<feature>/00-behavior-model.yaml 后重跑 complete"])
+                 ["write tests/qa/functional/<feature>/00-behavior-model.yaml, then re-run complete"])
         complete_node_record(state, node, artifacts=artifact_display)
         ensure_node_in_progress(state, NEXT_NODE[node])
         save_state(path, state)
@@ -3572,8 +3580,8 @@ def do_complete(args: argparse.Namespace) -> None:
         if errors:
             fail(f"Feature: {feature}\nNode: {node}", errors, ["provide a valid review document and --decision"])
         assert decision is not None
-        # 开发前硬门禁：进 development 之前必须已抓 `before` 行为快照。
-        # 这个时间点错过就无法补救 —— 开发开始后抓的不是基线。
+        # Hard pre-development gate: a `before` behavior snapshot must exist before entering development.
+        # Miss this point in time and it cannot be fixed — a snapshot taken after development starts is not a baseline.
         if decision == "Pass" and node == "case-review-design":
             errors.extend(baseline_before_errors(feature))
             if errors:
@@ -3707,9 +3715,9 @@ def do_complete(args: argparse.Namespace) -> None:
         errors = validate_final_report(artifacts)
         if normalize_text(state.get("last_execution_profile")) == "release":
             errors.extend(validate_release_manual_checks(artifacts))
-        # 产物一致性门禁：ALL-CASES.md / 元文档里的用例总数必须与 SoT 一致。
-        # 2026-08-13 demo-b 复盘：产物停在 83 条而 SoT 已 85 条，导致上传 报告平台 差点
-        # 用错总数，还从旧产物里读出一条早已修好的"用例矛盾"、白报了一个缺陷。
+        # Artifact consistency gate: the case total in ALL-CASES.md and the meta documents must match the SoT.
+        # 2026-08-13 demo-b review: artifacts stayed at 83 while the SoT was already 85, so an upload nearly
+        # carried the wrong total, and a stale artifact made the upload report a case conflict that had long been fixed.
         errors.extend(cases_report_freshness_errors(feature))
         errors.extend(qa_gate_g3_g4_errors(feature, artifacts, "report"))
         try:
@@ -3743,7 +3751,7 @@ def do_complete(args: argparse.Namespace) -> None:
     fail(f"Feature: {feature}\nNode: {node}", ["unsupported node"], ["run `scripts/qa.sh help complete`"])
 
 
-# 词表放在独立文件里，便于手改；该文件自身不参与扫描。
+# The term list lives in its own file so it can be edited by hand; that file is not scanned itself.
 BANNED_TERMS_FILE = REPO_ROOT / "scripts" / "banned-terms.txt"
 BANNED_TERMS = [
     line.strip()
@@ -3754,24 +3762,24 @@ DOC_SUFFIXES = {".md", ".json", ".sh", ".py", ".ts", ".tsx", ".yaml", ".yml"}
 SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".venv", ".auth-state.json"}
 SKIP_NAMES = {"package-lock.json", "qa.env", "current.json", "banned-terms.txt"}
 
-# 文档里被引用的仓库路径必须真实存在（运行时产物除外）。
+# Repository paths cited in documents must really exist (runtime artifacts excepted).
 PATH_ROOTS = ("tests/", "scripts/", "docs/", "assets/", "examples/", "product/",
               "flows/", "knowledge/", ".agents/")
 PATH_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 PATH_PLACEHOLDER = set("<>{}*$|")
 RUNTIME_ARTIFACTS = {
-    "tests/e2e/seeds/current.json",   # discover.ts 运行时输出，gitignore
-    "tests/e2e/.auth-state.json",     # 登录态，gitignore
-    "qa.env",                         # 本地配置，gitignore
+    "tests/e2e/seeds/current.json",   # discover.ts runtime output, gitignored
+    "tests/e2e/.auth-state.json",     # login state, gitignored
+    "qa.env",                         # local configuration, gitignored
 }
 
 
 def dangling_doc_path_hits(roots: list[Path]) -> list[str]:
-    """扫 md 里反引号包的仓库路径，不存在就报。
+    """Report repository paths written in backticks inside .md files that do not exist.
 
-    只查 .md：脚本里的路径多是相对自身目录的，误报率高。
-    占位符（<feature> / {domain}）、通配符、运行时产物都跳过 —— 否则模板没法写。
+    Only .md files: paths inside scripts are mostly relative to their own directory, which invites false positives.
+    Placeholders (<feature> / {domain}), wildcards and runtime artifacts are skipped — otherwise templates could not be written.
     """
     hits: list[str] = []
     for root in roots:
@@ -3795,14 +3803,14 @@ def dangling_doc_path_hits(roots: list[Path]) -> list[str]:
                         continue
                     parts = Path(t).parts
                     target = REPO_ROOT / t
-                    # 允许指向存在的目录（含以 / 结尾的写法）
+                    # a path may point at an existing directory (including the trailing-slash form)
                     if t.endswith("/") or (len(parts) <= 2 and target.is_dir()):
                         ok = target.is_dir()
                     else:
                         ok = target.exists()
                     if not ok:
-                        hits.append(f"{rel_display(p)}:{lineno} 引用不存在的路径 `{t}`")
-                # Markdown 链接：只查站内相对链接，外链不管
+                        hits.append(f"{rel_display(p)}:{lineno} cites a path that does not exist `{t}`")
+                # Markdown links: only in-repo relative links are checked, external ones are not
                 for target in MD_LINK_RE.findall(line):
                     if target.startswith(("http://", "https://", "mailto:", "#")):
                         continue
@@ -3810,14 +3818,14 @@ def dangling_doc_path_hits(roots: list[Path]) -> list[str]:
                     if not link or any(c in PATH_PLACEHOLDER for c in link):
                         continue
                     if not (p.parent / link).exists():
-                        hits.append(f"{rel_display(p)}:{lineno} 链接目标不存在 `{link}`")
+                        hits.append(f"{rel_display(p)}:{lineno} links to a target that does not exist `{link}`")
     return hits
 
 
 def do_lint_docs(args: argparse.Namespace) -> None:
-    """扫全仓文档/脚本，命中禁用词或已废弃路径就报错。
+    """Scan the repo's documents and scripts and report banned terms or dead paths.
 
-    这是防回潮用的：路径可以手改，但改完之后没人复查就会再漂。
+    This guards against regression: paths can be edited by hand, but they drift again once nobody re-checks.
     """
     roots = [REPO_ROOT / p for p in args.path] if args.path else [REPO_ROOT]
     hits: list[str] = []
@@ -3835,44 +3843,44 @@ def do_lint_docs(args: argparse.Namespace) -> None:
             for lineno, line in enumerate(text.splitlines(), 1):
                 for term in BANNED_TERMS:
                     if term in line:
-                        hits.append(f"{rel_display(p)}:{lineno} 命中 `{term}`")
+                        hits.append(f"{rel_display(p)}:{lineno} hits `{term}`")
     if not args.terms_only:
         hits.extend(dangling_doc_path_hits(roots))
     if hits:
         fail(
             "Feature: -",
-            hits[:40] + ([f"... 另有 {len(hits) - 40} 处"] if len(hits) > 40 else []),
+            hits[:40] + ([f"... {len(hits) - 40} more"] if len(hits) > 40 else []),
             [
-                "禁用词 / 废弃节点名：改成中性表述，词表见 scripts/banned-terms.txt",
-                "不存在的路径：改成真实路径，或用 <feature> 这类占位符（占位符不参与校验）",
+                "banned terms / retired node names: reword them neutrally; the list is in scripts/banned-terms.txt",
+                "non-existent paths: point at the real path, or use a placeholder such as <feature> (placeholders are not checked)",
             ],
         )
     if args.terms_only:
-        succeed("PASS: 未发现禁用词（未校验路径存在性）", [f"扫描范围: {len(roots)} 个路径", "命中: 0"])
+        succeed("PASS: no banned term found (path existence not checked)", [f"scan scope: {len(roots)} path(s)", "hits: 0"])
     else:
         succeed(
-            "PASS: 未发现禁用词，文档引用的仓库路径都存在",
-            [f"扫描范围: {len(roots)} 个路径", "命中: 0"],
+            "PASS: no banned term found, and every repository path cited by the documents exists",
+            [f"scan scope: {len(roots)} path(s)", "hits: 0"],
         )
 
 
 def do_check_review(args: argparse.Namespace) -> None:
-    """只校验评审文档（换人 / 证据 / 零发现），不推进状态机。
+    """Validate a review document only (reviewer change / evidence / zero findings); the state machine does not advance.
 
-    与 lint-manifest 同一定位：review 的校验规则藏在 complete 里，陌生人写第一篇
-    基本要试 3~5 轮才过；把闭环缩到 1 秒，作者不必反复跑整个节点。
+    Same positioning as lint-manifest: review rules hide inside complete, and a newcomer needs 3-5 rounds to get the first
+    document through; this cuts the loop to a second so the author need not re-run the whole node.
     """
     feature = args.feature
     node = args.node
     if node not in REVIEW_NODES:
         fail(
             f"Feature: {feature}\nNode: {node}",
-            [f"`{node}` 不是 review 节点"],
-            ["可用值：" + " / ".join(sorted(REVIEW_NODES))],
+            [f"`{node}` is not a review node"],
+            ["available: " + " / ".join(sorted(REVIEW_NODES))],
         )
     artifacts = absolute_paths(args.artifact or [])
     if not artifacts:
-        fail(f"Feature: {feature}", ["check-review 需要 --artifact <review 文档>"], None)
+        fail(f"Feature: {feature}", ["check-review requires --artifact <review document>"], None)
 
     upstream_author = normalize_text(getattr(args, "upstream_author", None))
     if not upstream_author:
@@ -3896,8 +3904,8 @@ def do_check_review(args: argparse.Namespace) -> None:
             f"Feature: {feature}\nNode: {node}",
             errors,
             [
-                "按提示修文档后重跑 check-review；通过后再 complete",
-                "证据指针可写 `文件:行`、`TC-xxx`/`OBL-xxx`，或 `cmd: <可复跑命令>`",
+                "fix the document as suggested, re-run check-review, then complete",
+                "an evidence pointer can be `file:line`, `TC-xxx`/`OBL-xxx`, or `cmd: <re-runnable command>`",
             ],
         )
     succeed(
@@ -3952,7 +3960,7 @@ def do_route(args: argparse.Namespace) -> None:
         f"Feature: {state['feature']}",
         f"Current node: {current}",
         f"Current sub-skill: {SUB_SKILL.get(current, 'unknown')}",
-        f"Current phase: {PHASE_NAME.get(current, '未知阶段')}",
+        f"Current phase: {PHASE_NAME.get(current, 'unknown phase')}",
         f"Current status: {record.get('status', 'unknown')}",
         f"Next valid action: {next_valid_action(state)}",
     ]
@@ -4027,14 +4035,14 @@ def do_can_close(args: argparse.Namespace) -> None:
                 "update the manifest or final report if close-gate details are missing",
             ],
         )
-    # 存量 workflow 宽限：评审独立性是在 review 节点入口强制的，早于本次改动建好的
-    # workflow 里没有 reviewer 记录。这里只提示，不拦 —— 但下次重跑 review 就必须补。
+    # Legacy workflow grace: review independence is enforced at the review node entry, and workflows
+    # built before this change carry no reviewer record. Only a hint here, never a block — but the next review round must supply it.
     legacy_warnings = [
-        f"⚠ review 节点 {node} 没有记录评审人（workflow 建于换人校验之前）；重跑该节点时必须带 --reviewer"
+        f"⚠ review node {node} records no reviewer (the workflow predates the reviewer check); re-running that node requires --reviewer"
         for node in sorted(REVIEW_NODES)
         if state["nodes"][node]["status"] == "done" and not state["nodes"][node].get("reviewer")
     ]
-    # 幂等：重复跑 can-close 不该改动 state（否则每跑一次门禁就脏一个文件）
+    # Idempotent: re-running can-close must not modify state (otherwise every gate run dirties a file)
     if state["nodes"].get("done", {}).get("status") != "done":
         complete_node_record(state, "done", status="done")
     state["current_node"] = "done"
@@ -4051,7 +4059,7 @@ def do_can_close(args: argparse.Namespace) -> None:
 
 
 def do_lint_manifest(args: argparse.Namespace) -> None:
-    """独立校验 manifest：不推进状态机，改完立刻知道哪条规则没过。"""
+    """Validate the manifest on its own: the state machine does not advance, and the failing rule shows up immediately."""
     path = Path(args.path)
     if not path.is_absolute():
         path = ROOT / args.path
@@ -4067,8 +4075,8 @@ def do_lint_manifest(args: argparse.Namespace) -> None:
     )
     if errors:
         fail(f"manifest: {rel_display(path)}", errors, [
-            "按 docs/MANIFEST.md 的字段规格逐条修",
-            "只想校验结构、文件还没写时加 --allow-missing-files",
+            "fix it field by field as specified in docs/MANIFEST.md",
+            "to validate structure only while files are not written yet, add --allow-missing-files",
         ])
     succeed("PASS: manifest valid", [
         f"manifest: {rel_display(path)}",
@@ -4082,11 +4090,11 @@ REQUIREMENT_TYPE_DIRS = {"product": "product", "technical": "technical"}
 
 
 def do_init(args: argparse.Namespace) -> None:
-    """为 feature 生成节点所需的最小元文件。只补缺，不覆盖已有文件。
+    """Generate the minimal meta files a feature's nodes need. Only fills gaps, never overwrites existing files.
 
-    init 只是省掉手抄模板的动作，不引入新的目录约定：产物仍然只落在
-    tests/qa/functional/<feature>/ 与 product/prds/<product|technical>/ 下。
-    所以「独立使用」和「嵌进别的仓库」两种方式都适用，它不改任何项目结构。
+    init only saves copying templates by hand; it introduces no new directory convention: artifacts still land under
+    tests/qa/functional/<feature>/ and product/prds/<product|technical>/ only.
+    So both \"use it standalone\" and \"embed it in another repo\" work the same way: it changes no project structure.
     """
     feature = args.feature
     req_dir = REQUIREMENT_TYPE_DIRS[args.requirement_type]
@@ -4108,59 +4116,59 @@ def do_init(args: argparse.Namespace) -> None:
     clauses_tpl = (tpl_dir / "requirement-clauses-template.md").read_text(encoding="utf-8")
     put(func_dir / "00-requirement-clauses.md", clauses_tpl.replace("<feature>", feature))
 
-    put(func_dir / "00-behavior-model.yaml", f"""# 行为模型：把需求里的约束声明成控件，让义务可以机械派生
-# 写完后跑：python3 scripts/derive-obligations.py {feature} --strict
+    put(func_dir / "00-behavior-model.yaml", f"""# Behavior model: declare the requirement's constraints as controls so obligations can be derived mechanically
+# Then run: python3 scripts/derive-obligations.py {feature} --strict
 feature: {feature}
 
-controls: []        # 每项必须带 id 与 kind（5 种之一，见 docs/BEHAVIOR-MODEL.md）
-invariants: []      # 跨控件的约束，如「开关关闭时阈值不生效」
-waivers: []         # 显式豁免：{{obligation, reason, approved_by, date}}
+controls: []        # every entry needs id and kind (one of 5, see docs/BEHAVIOR-MODEL.md)
+invariants: []      # cross-control constraints, e.g. \"the threshold is inert while the switch is off\"
+waivers: []         # explicit waivers: {{obligation, reason, approved_by, date}}
 """)
 
-    put(func_dir / "00-baseline-probes.yaml", f"""# 行为快照声明：开发前抓一次，开发后再抓一次并 diff
+    put(func_dir / "00-baseline-probes.yaml", f"""# Behavior snapshot declaration: capture once before development, capture again after, then diff
 #   python3 scripts/baseline.py capture {feature} --label before --include-mutating
 #   python3 scripts/baseline.py capture {feature} --label after  --include-mutating
 #   python3 scripts/baseline.py diff    {feature} --from before --to after
 feature: {feature}
 vars:
   env: staging
-probes: []          # 每项：id / cmd / extract / sort_by / keep
-expected_changes: []  # 需求明确要变的行为，写路径前缀
+probes: []          # each entry: id / cmd / extract / sort_by / keep
+expected_changes: []  # behaviors the requirement does want changed, as path prefixes
 """)
 
-    put(prd_path, f"""# {feature} 需求
+    put(prd_path, f"""# {feature} requirement
 
-## 需求描述
-- 这次要做什么：一句话说清用户能感知的变化
+## Requirement description
+- What changes: one sentence on the user-visible difference
 
-## 验收标准
-| 条款 | 验收口径 |
+## Acceptance criteria
+| Clause | How it is judged |
 | --- | --- |
-| AC-001 | 可判定的一句话（能被断言或截图验证） |
+| AC-001 | one judgeable sentence (assertable or screenshot-verifiable) |
 
-## 风险
-- 不做的部分与原因：写清边界，避免后面被当成漏测
+## Risks
+- What is out of scope and why: state the boundary so it is not read as missed coverage later
 
-## 待确认项
-- 暂无：需求方已确认上述口径（列出确认人与时间）
+## Open questions
+- None: the requester confirmed the criteria above (list who and when)
 """)
 
-    lines = [f"feature: {feature}", f"需求类型: {'产品需求' if args.requirement_type == 'product' else '技术需求'}"]
+    lines = [f"feature: {feature}", f"requirement type: {args.requirement_type}"]
     if created:
-        lines.append("新建:")
+        lines.append("created:")
         lines.extend(f"  - {c}" for c in created)
     if kept:
-        lines.append("已存在，未改动:")
+        lines.append("already present, left untouched:")
         lines.extend(f"  - {k}" for k in kept)
     lines.extend([
         "",
-        "下一步:",
-        f"  1. 把 {rel_display(prd_path)} 写成真实需求，条款编号从 AC-001 开始",
-        "  2. 填 00-behavior-model.yaml 的 controls，跑 derive-obligations --strict",
-        f"  3. ./scripts/qa.sh doctor --for design     # 环境缺什么一次性补齐，别跑到一半才发现",
+        "next steps:",
+        f"  1. Turn {rel_display(prd_path)} into a real requirement, clause ids starting at AC-001",
+        "  2. Fill the controls in 00-behavior-model.yaml and run derive-obligations --strict",
+        f"  3. ./scripts/qa.sh doctor --for design     # install what the environment lacks in one pass, not halfway through",
         f"  4. ./scripts/qa.sh enter {feature} gap-analysis",
     ])
-    succeed("PASS: feature 已初始化" if created else "PASS: 已有产物，无需初始化", lines)
+    succeed("PASS: feature initialized" if created else "PASS: artifacts already present, nothing to initialize", lines)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -4180,8 +4188,8 @@ def build_parser() -> argparse.ArgumentParser:
     complete.add_argument("--manifest")
     complete.add_argument("--profile")
     complete.add_argument("--decision")
-    complete.add_argument("--author", help="本节点作者身份（case-design / execution-design 必填，也可用 QA_AUTHOR）")
-    complete.add_argument("--reviewer", help="评审人身份（review 节点必填，且不能等于被审节点作者）")
+    complete.add_argument("--author", help="author of this node (required for case-design / execution-design; QA_AUTHOR also works)")
+    complete.add_argument("--reviewer", help="reviewer identity (required for review nodes, and must differ from the reviewed node's author)")
     complete.add_argument("--frontend", action="store_true")
     complete.add_argument("--backend", action="store_true")
 
@@ -4189,20 +4197,20 @@ def build_parser() -> argparse.ArgumentParser:
     init_cmd.add_argument("feature")
     init_cmd.add_argument("--requirement-type", dest="requirement_type",
                           choices=["product", "technical"], default="product",
-                          help="产品需求（product，默认）或技术需求（technical，没有 PRD 时用）")
+                          help="product requirement (product, default) or technical requirement (technical, used when there is no PRD)")
 
     for name in ["status", "route", "profile", "can-close"]:
         sub = subparsers.add_parser(name, add_help=False)
         sub.add_argument("feature")
 
-    # 只校验 manifest，不推进状态机。
-    # 为什么需要：manifest 的校验规则全部写在 complete 里，改一次字段就要跑完一整个
-    # 节点才知道对不对；陌生人第一次写 manifest 基本要试 3~5 轮。这个命令把闭环缩到 1 秒。
+    # Validate the manifest only, without advancing the state machine.
+    # Why: all manifest rules live inside complete, so changing one field means running a whole
+    # node to see if it is right; a first-time author needs 3-5 rounds. This command cuts that loop to a second.
     lint_manifest = subparsers.add_parser("lint-manifest", add_help=False)
     lint_manifest.add_argument("path")
     lint_manifest.add_argument("--allow-missing-files", action="store_true")
 
-    # 只校验评审文档（换人 / 证据指针 / 零发现说明），不推进状态机。
+    # Validate review documents only (reviewer change / evidence pointers / zero-finding reasons), without advancing state.
     check_review = subparsers.add_parser("check-review", add_help=False)
     check_review.add_argument("feature")
     check_review.add_argument("node")
@@ -4211,7 +4219,7 @@ def build_parser() -> argparse.ArgumentParser:
     check_review.add_argument("--reviewer")
     check_review.add_argument("--upstream-author", dest="upstream_author")
 
-    # 扫文档与脚本里的禁用词 / 废弃路径（防回潮）
+    # Scan documents and scripts for banned terms and dead paths (guards against regression)
     lint_docs = subparsers.add_parser("lint-docs", add_help=False)
     lint_docs.add_argument("path", nargs="*")
     lint_docs.add_argument("--terms-only", dest="terms_only", action="store_true")
