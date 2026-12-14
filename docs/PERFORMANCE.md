@@ -1,124 +1,140 @@
-# 性能测试
+# Performance testing
 
-性能在 qa-flow 里分三层，各自管不同的问题。别用一层去覆盖三层——它们的工具、时长、失败含义都不一样。
+Performance in qa-flow has three layers, each answering a different question. Never let one layer stand in for
+another: their tools, their duration and the meaning of a failure all differ.
 
-| 层 | 管什么 | 工具 | 门禁 | 什么时候跑 |
+| Layer | What it governs | Tool | Gate | When it runs |
 |---|---|---|---|---|
-| **页面体验** | LCP / TBT / CLS 是否回退 | Lighthouse（Playwright 驱动） | G11：页面必须登记 `pages.<feature>.ts`，或 `LH_OPT_OUT: <理由>` | `full` profile 每轮都跑 |
-| **单接口耗时** | 某个接口单次请求是否超过 700ms | HTTPRunner 的 `${rt($response)}` 断言 | G10：每个 step 必须带 rt 断言 | 每次接口自动化 |
-| **容量 / 并发** | 50 并发下 p95 是多少、多少并发开始劣化、跑 30 分钟会不会漏 | k6 | **G14**：声明了就必须有结果且不超阈值 | 按需声明；stress/soak 放 nightly |
+| **Page experience** | whether LCP / TBT / CLS regressed | Lighthouse (driven by Playwright) | G11: pages must be registered in `pages.<feature>.ts`, or `LH_OPT_OUT: <reason>` | every `full` round |
+| **Single-endpoint latency** | whether one request exceeds 700ms | HTTPRunner's `${rt($response)}` assertion | G10: every step carries an rt assertion | every API automation run |
+| **Capacity / concurrency** | p95 at 50 concurrent users, where degradation starts, whether 30 minutes leaks | k6 | **G14**: once declared, a result must exist and stay within threshold | on declaration; stress/soak belong to nightly |
 
-前两层是默认开的（想不做要显式放弃），第三层是**要显式声明才开**——压测需要真环境、时间窗和独立机器，默认开会让每个 feature 都背上一轮几分钟到几十分钟的等待。
+The first two layers are on by default (opting out takes an explicit waiver); the third opens only on **explicit
+declaration** — load testing needs a real environment, a time window and a dedicated machine, so defaulting it on
+would put a multi-minute wait on every feature.
 
-## 什么时候该声明 `performance`
+## When to declare `performance`
 
-| 情况 | 建议 |
+| Situation | Suggestion |
 |---|---|
-| 新接口 / 改了查询或索引 / 加了缓存 | 至少跑 `smoke`，登记进 manifest |
-| 有大促、活动、批量导入这类突发流量 | `load`（目标并发下的 p95 与错误率） |
-| 拿不准系统拐点在哪 | `stress`，找拐点，结果只用于决策，阈值可放宽 |
-| 长期运行的进程（轮询、worker、长连接） | `soak`，看内存/连接是否单调增长 |
-| 纯内部工具、无真实流量 | `opt_out` + 理由（接口 SLA 已由 rt 断言覆盖） |
+| A new endpoint / a changed query or index / an added cache | run at least `smoke` and register it in the manifest |
+| A sale, a campaign, a bulk import — bursty traffic | `load` (p95 and error rate at target concurrency) |
+| You do not know where the system bends | `stress` to find the knee; use it for decisions and keep the threshold loose |
+| Long-running processes (pollers, workers, long connections) | `soak`, watching memory and connections for monotonic growth |
+| A purely internal tool with no real traffic | `opt_out` plus a reason (the endpoint SLA is already covered by rt assertions) |
 
-## 接入五步
+## Five integration steps
 
 ```bash
-# 1. 抄脚本骨架，改成你的接口
+# 1. copy the script skeleton and adapt it to your endpoint
 cp assets/k6-load.example.js tests/performance/load/<feature>.js
 
-# 2. 跑一次冒烟（需要被测服务在跑）
+# 2. run one smoke pass (the service under test must be running)
 scripts/perf-run.sh <feature> smoke
 
-# 3. 结果已落在 tests/qa/reports/<feature>/perf/smoke.json
+# 3. the result has landed in tests/qa/reports/<feature>/perf/smoke.json
 
-# 4. 把场景登记进 manifest（片段照 assets/perf-scenarios.example.json）
+# 4. register the scenario in the manifest (fragment form: assets/perf-scenarios.example.json)
 #    "performance": { "scenarios": [ { "name": "smoke", "type": "smoke", ... } ] }
 
-# 5. 收口
+# 5. close
 ./scripts/qa.sh can-close <feature>
 ```
 
-`perf-run.sh` 会自动读 `qa.env` 里的地址，优先级 `PERF_BASE_URL` > `API_BASE_URL` > `BACKEND_API_URL` >
-`E2E_BASE_URL` > `APP_BASE_URL`。压测要打的是服务本身，所以看清 `qa.env` 里这几个值指向哪里，
-不对就用 `PERF_BASE_URL=http://host:port` 临时覆盖，别把浏览器地址（`:3000`/`:5173`）当成 API。
+`perf-run.sh` reads the address from `qa.env` in this order: `PERF_BASE_URL` > `API_BASE_URL` > `BACKEND_API_URL`
+> `E2E_BASE_URL` > `APP_BASE_URL`. Load testing hits the service itself, so check what those values point at and
+override with `PERF_BASE_URL=http://host:port` when needed — never treat the browser address (`:3000`/`:5173`) as
+the API.
 
-阈值也由 `perf-run.sh` 从 manifest 里读出来传给 k6（`p95_ms` / `error_rate` / `rps_min`），
-这样 k6 自己算的 verdict 和门禁用的是同一组数，不会出现「脚本说 pass、门禁说 fail」。
+Thresholds also come from the manifest, handed to k6 by `perf-run.sh` (`p95_ms` / `error_rate` / `rps_min`), so
+k6's own verdict and the gate compare the same numbers and you never see "the script says pass, the gate says fail".
 
-没有 k6 时它会直接告诉你装什么，不会让你跑到一半才发现；`scripts/qa.sh doctor --for execution`
-也会把 k6 列为执行档检查项。
+Without k6 installed it tells you what to install instead of letting you discover it halfway; `scripts/qa.sh doctor
+--for execution` also lists k6 as an execution-level check.
 
-## 结果契约
+## The result contract
 
-一份 JSON，一行场景一份，落在 `tests/qa/reports/<feature>/perf/<scenario>.json`：
+One JSON per scenario, at `tests/qa/reports/<feature>/perf/<scenario>.json`:
 
-| 字段 | 含义 | 门禁怎么用 |
+| Field | Meaning | How the gate uses it |
 |---|---|---|
-| `scenario` / `type` | 场景名与类型（smoke/load/stress/soak） | 必须和 manifest 里声明的一致 |
-| `script` | 产生这份结果的脚本 | 可追溯，不参与判定 |
-| `started_at` / `environment` | 时间与环境名 | 不能为空——不知道在哪跑的结结果没有意义 |
-| `duration_s` | 持续时间 | < 5s 视为无效证据（跑完还没热身） |
-| `vus` | 并发或目标速率 | 展示用 |
-| `metrics.p50/p95/p99_ms`、`error_rate`、`rps` | 核心指标 | 与 manifest 阈值逐项比较 |
-| `thresholds` | 本次用的阈值 | 与 manifest 不一致时以 manifest 为准 |
+| `scenario` / `type` | scenario name and type (smoke/load/stress/soak) | must match the manifest declaration |
+| `script` | the script that produced it | traceability only, not part of the verdict |
+| `started_at` / `environment` | time and environment name | cannot be empty — a result with no known origin is worthless |
+| `duration_s` | run duration | < 5s counts as no evidence (the run had not warmed up) |
+| `vus` | concurrency or target rate | for display |
+| `metrics.p50/p95/p99_ms`, `error_rate`, `rps` | the core metrics | compared item by item against manifest thresholds |
+| `thresholds` | the thresholds used | if they disagree with the manifest, the manifest wins |
 
-完整示例：`assets/perf-result.example.json`。k6 的 `handleSummary` 负责生成它（骨架里已经写好）。
+Full example: `assets/perf-result.example.json`. k6's `handleSummary` produces it (already written in the skeleton).
 
-## G14 检查什么
+## What G14 checks
 
-manifest 里有 `performance` 段时，`can-close` 才会跑这条：
+With a `performance` block in the manifest, `can-close` runs this gate:
 
-1. 每个声明的场景都有结果文件，且 JSON 可解析；
-2. `scenario` / `type` 与声明一致，`type` 只能是四个合法值；
-3. 必备字段不缺，五个指标都是数值；
-4. `p95_ms`、`error_rate`、`rps`（声明了才有）不超阈值；
-5. `verdict` 必须是 `pass`，`duration_s ≥ 5`；
-6. 最终报告含 `## 性能结果` 段，且每个场景名都出现在里面。
+1. every declared scenario has a result file, and the JSON parses;
+2. `scenario` / `type` match the declaration, and `type` is one of the four legal values;
+3. required fields are present and all five metrics are numbers;
+4. `p95_ms`, `error_rate` and `rps` (when declared) stay within threshold;
+5. `verdict` must be `pass`, and `duration_s >= 5`;
+6. the final report carries a `## Performance results` section naming every scenario.
 
-任一条不满足 → `[CLOSE-GATE-14]` / `[PERF-THRESHOLD]` / `[PERF-RESULT]` / `[PERF-SCRIPT]` / `[PERF-REPORT]`，报错里直接写清缺哪个场景、超了哪个指标。
+Any miss reports `[CLOSE-GATE-14]` / `[PERF-THRESHOLD]` / `[PERF-RESULT]` / `[PERF-SCRIPT]` / `[PERF-REPORT]` and
+names the missing scenario or breached metric.
 
-`performance.status = "opt_out"` 且带 `reason` 时只校验理由非空，不要求结果。理由不能是空的——"不适用"不是理由，"内部工具页，无真实流量"才是。
+With `performance.status = "opt_out"` and a `reason`, only a non-empty reason is checked. The reason cannot be
+empty — "not applicable" is not a reason; "internal tool page, no real traffic" is.
 
-## 阈值怎么定
+## How to set thresholds
 
-不要拍脑袋。两步：
+Do not guess. Two steps:
 
-1. 先在**目标环境**跑 `smoke`，拿到真实 p95；
-2. 以此为基础设 `load` 阈值，通常留 1.5–2 倍余量；`error_rate` 默认 ≤ 1%（对外接口）或 ≤ 0.5%（核心链路）。
+1. run `smoke` **against the target environment** and take the real p95;
+2. set the `load` threshold from it, usually leaving 1.5–2x headroom; `error_rate` defaults to ≤ 1% (public
+   endpoints) or ≤ 0.5% (core paths).
 
-阈值写在 manifest 里而不是脚本里，是因为**阈值属于需求**，改阈值应该是一次可 review 的提交。脚本里的 `PERF_P95_MS` 只是 k6 自身出 verdict 的默认值，最终判定以 manifest 为准。
+Thresholds live in the manifest rather than the script because **a threshold is a requirement**: changing it
+should be a reviewable commit. `PERF_P95_MS` inside the script only seeds k6's own verdict; the manifest decides.
 
-## CI 怎么放
+## How to schedule it in CI
 
-| 场景 | 频率 | 说明 |
+| Scenario | Frequency | Notes |
 |---|---|---|
-| `smoke` | 每个 PR | 10 秒，能抓到"改完直接崩"这类问题 |
-| `load` | 每日 / 发版前 | 2 分钟左右 |
-| `stress` / `soak` | nightly | 30 分钟起，别塞进 PR 流程 |
+| `smoke` | every PR | 10 seconds, catches "it collapses right after the change" |
+| `load` | daily / pre-release | around 2 minutes |
+| `stress` / `soak` | nightly | 30 minutes and up; keep it out of the PR path |
 
-压测机器与被测服务**不要同机**——同机会把 CPU 抢成瓶颈，p95 变成噪音。结果里的 `environment` 就是为这件事留的：`ci-nightly`、`staging-load` 这类名字比 `local` 有意义得多。
+Never run the load generator on the same machine as the service under test — it steals CPU, and p95 becomes noise.
+That is what the `environment` field is for: `ci-nightly` or `staging-load` says far more than `local`.
 
-## 常见坑
+## Common traps
 
-- **只跑 smoke 就登记 load**：门禁按声明的场景逐个要结果，缺了会拦；但反过来，别用 smoke 的结果去填 load 的文件——`type` 对不上会拦。
-- **压测打脏数据**：脚本只打只读接口。要压写接口，就必须带造数与清理，且结果里的 `environment` 写清是哪个隔离环境。
-- **在本地压出好成绩**：本机回环、无网络、无 CDN，数字只能看趋势，不能当 SLA。manifest 阈值应基于目标环境。
-- **阈值越调越松**：阈值上调应该跟着需求变更一起 commit，而不是为了让门禁变绿。
+- **registering a load scenario after only running smoke**: the gate asks for a result per declared scenario and
+  blocks on a missing one; equally, never fill a load file with smoke results — the `type` mismatch blocks it.
+- **load testing against dirty data**: the scripts hit read-only endpoints. Pressure-testing writes requires
+  seeding and cleanup, plus an `environment` that names the isolated environment.
+- **celebrating a local score**: loopback, no network, no CDN — those numbers show a trend, not an SLA. Manifest
+  thresholds belong on the target environment.
+- **loosening thresholds over time**: a raised threshold should ride along with a requirement change, never with
+  a desire to turn the gate green.
 
-## 示例跑出来的数
+## What the example measured
 
-`examples/rednote-lite` 的两个场景是真跑过的（本地单进程 Express + 内存数据，只打匿名只读接口）：
+Both `examples/rednote-lite` scenarios were really run (single-process Express on in-memory data, anonymous
+read-only endpoints):
 
-| 场景 | 并发 | p50 | p95 | p99 | 错误率 | rps | 结论 |
+| Scenario | Concurrency | p50 | p95 | p99 | Error rate | rps | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | smoke | 5 VU / 11s | 1ms | 5ms | 9ms | 0 | 5.2 | pass |
 | load | 50 VU / 91s | 2ms | 4ms | 8ms | 0 | 43.7 | pass |
 
-这组数只证明链路和门禁是通的，**不代表生产容量** —— 单机 + 内存数据的数字没有参考价值。
-原始结果在 `tests/qa/reports/rednote-lite/perf/`，报告里收口在 `## 性能结果` 段。
+These numbers only prove the plumbing and the gate work, **not production capacity** — one machine on in-memory
+data proves nothing about scale. Raw results live in `tests/qa/reports/rednote-lite/perf/`, and the report closes
+them out under `## Performance results`.
 
-## 还没覆盖的
+## Not covered yet
 
-- 后端资源占用（CPU / 内存 / GC / 连接池）——k6 只测外部可观测的延迟与错误率，机器内部指标需要另接监控；
-- 前端真实用户交互延迟（INP）——Lighthouse 用 TBT 代理，真实 INP 要 RUM；
-- 长链路事务（跨服务）——需要分布式追踪数据，不在本框架范围。
+- backend resource usage (CPU / memory / GC / connection pool) — k6 only sees externally observable latency and
+  error rates; machine internals need separate monitoring;
+- real user interaction latency (INP) — Lighthouse uses TBT as a proxy; true INP needs RUM;
+- long cross-service transactions — that needs distributed tracing data, outside this framework's scope.

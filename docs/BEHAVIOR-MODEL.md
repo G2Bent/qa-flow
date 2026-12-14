@@ -1,64 +1,77 @@
-# 行为模型：为什么要有它，怎么写
+# The behavior model: why it exists and how to write one
 
-## 它解决什么问题
+## The problem it solves
 
-用例集合天然是「应测集合」的子集。而应测集合列不全 —— 你想到 filter 就想不起 sort，
-想到 sort 就想不起「sort 之后分页游标失效」。补用例类型永远差一个没想到的形状。
+A case set is always a subset of the set that *should* be tested, and that larger set is impossible to enumerate
+by hand — think of filters and you forget sort; think of sort and you forget "the paging cursor expires after
+re-sorting". Every attempt to add another case type is still missing one shape nobody imagined.
 
-行为模型的思路是：**别列用例，先声明控件与约束，让机器把该验的东西机械地推出来**。
+The behavior model takes the opposite route: **do not enumerate cases; declare the controls and the constraints
+and let the machine mechanically derive what must be verified.**
 
 ```
-需求条款 → 00-behavior-model.yaml（控件 + 不变式）→ derive-obligations 派生 obligations
-        → 每条用例在「对应用户故事」列写 OBL-id → 覆盖率机械对账
+requirement clauses -> 00-behavior-model.yaml (controls + invariants) -> derive-obligations emits obligations
+        -> every case names its OBL-id in the "user story" column -> coverage is reconciled mechanically
 ```
 
-一条 `exclusive_enum` 写 3 个档位，机器就替你想到了「每档的行为」+「档位之间怎么切」，共 6 条义务。
-一条 `toggle` 直接产出 on / off / persist 三条 —— 其中 persist 是人最容易漏的。
+One `exclusive_enum` with 3 values makes the machine think of "the behavior of each value" plus "how the values
+transition", six obligations in all. One `toggle` yields on / off / persist directly — and persist is the one people
+forget most often.
 
-## 位置与命令
+## Where it lives, and the commands
 
 ```bash
-tests/qa/functional/<feature>/00-behavior-model.yaml     # 路径固定（00- 前缀 = 元文件）
+tests/qa/functional/<feature>/00-behavior-model.yaml     # fixed path (the 00- prefix marks a meta file)
 
-python3 scripts/derive-obligations.py <feature> --init    # 生成带注释的骨架
-python3 scripts/derive-obligations.py <feature>           # 看派生了几条、覆盖了几条
-python3 scripts/derive-obligations.py <feature> --strict  # 有未覆盖就 exit 1（★ 最常用于自检）
+python3 scripts/derive-obligations.py <feature> --init    # emit an annotated skeleton
+python3 scripts/derive-obligations.py <feature>           # see how many were derived and covered
+python3 scripts/derive-obligations.py <feature> --strict  # exit 1 on any uncovered obligation (most used for self-checks)
 python3 scripts/derive-obligations.py <feature> --out tests/qa/reports/<feature>/obligations.md
 ```
 
-模板：`assets/behavior-model-template.yaml`；可跑的完整示例：`assets/behavior-model.example.yaml`。
+Template: `assets/behavior-model-template.yaml`; a complete runnable example: `assets/behavior-model.example.yaml`.
 
-## 5 种控件，别硬套
+## Five control kinds — do not force a fit
 
-| kind | 派生什么 | 什么时候用 | 用错的后果 |
+| kind | What it derives | When to use it | Cost of misusing it |
 | --- | --- | --- | --- |
-| `exclusive_enum` | N 个静态态 + 转换边 | 档位之间**真的会切换**（None / Applied / Expired） | `transitions: full` 在 N 大时义务爆炸，用 `representative` |
-| `variant_set` | N 个独立变体 | N 种互相独立的形态（5 种文件格式、3 种货币） | 硬套 enum 会凭空生出 N×(N-1) 条假转换义务 |
-| `toggle` | on / off / persist | 布尔开关 | 手写用例时几乎总会漏 persist |
-| `number_input` | 上下界可用 + 越界被拒（双侧）+ 非数字 / 空值 | 用户能敲进去的数字 | 只声明 max 也只派生 max 侧；`source: derived` 可跳过非法输入两条 |
-| `capacity` | 至上限可用 / 超限前端拦 / 超限后端拒 | 容量、条数、配额 | 只验前端置灰 → 后端没拦住也判 PASS |
+| `exclusive_enum` | N static values plus transition edges | the values **really do switch** between each other (None / Applied / Expired) | `transitions: full` explodes with large N; use `representative` |
+| `variant_set` | N independent variants | N mutually independent shapes (5 file formats, 3 currencies) | forcing an enum invents N×(N-1) phantom transition obligations |
+| `toggle` | on / off / persist | a boolean switch | hand-written cases almost always miss persist |
+| `number_input` | in-range works + out-of-range rejected on both sides + non-numeric / empty | a number the user can type | declaring only max derives only the max side; `source: derived` skips the two invalid-input obligations |
+| `capacity` | up to the limit works / the frontend blocks beyond / the backend rejects beyond | capacities, counts, quotas | verifying only the greyed-out button passes even when the backend fails to reject |
 
-缺槽位时人会硬套，硬套就产生**假缺口**。假缺口比没缺口更糟：它让真缺口淹没在噪音里。
+Given no slot for a shape, people force a fit — and a forced fit creates **fake gaps**, which are worse than no
+gaps at all: they bury the real ones in noise.
 
-## 三个容易漏的槽位
+## Three slots that are easy to forget
 
-- `effect_chains`：配置改完运行时是否真的生效。落库正确 ≠ 行为正确，这是最贵的一类 bug。有缓存层就写 `cache:`，会额外派生「缓存失效」义务。
-- `events`：可订阅事件，派生「订阅→收到」+「未订阅→收不到」双向。只验前者会漏掉多推。
-- `lifecycle_events`：只是「会发生」的事件（文件已归档、解析失败已隔离），不存在「未订阅」，用 `events` 会造假缺口。
+- `effect_chains`: does a configuration change actually take effect at runtime? Persisting correctly is not the
+  same as behaving correctly, and that mismatch is the most expensive class of bug. With a cache layer, write
+  `cache:`, and an extra "cache invalidation" obligation is derived.
+- `events`: subscribable events derive both directions — "subscribed -> received" and "not subscribed -> not
+  received". Verifying only the first hides double-delivery.
+- `lifecycle_events`: events that merely *happen* (a file was archived, a parse failure was quarantined); there is
+  no "not subscribed" side, so using `events` for them creates fake gaps.
 
-## 硬规则
+## Hard rules
 
-1. 顶层键只允许：`feature` / `jira` / `controls` / `effect_chains` / `events` / `lifecycle_events` / `invariants` / `waivers` / `notes`。写错键**直接报错**，不会静默忽略。
-2. 每个 control 必须有 `id` 和 `kind`；`invariants` 每条必须有 `id` 和 `text`（id 建议 `CON-xxx`）。
-3. 派生 0 条义务 = 模型不合格，节点不放行。
-4. 新需求的用例**必须显式写 OBL-id**。`matches` 关键词规则只是给存量需求兜底，文案一改就失效（覆盖报告里 `via=keyword` 会标出来）。
-5. 豁免必须写 `obligation` + `reason` + `approved_by`（+ `date`），且理由不能是「做不了/无」这类拒测式说法。豁免是「这轮不做，因为 X，何时补」，不是「不做」。
+1. The only allowed top-level keys are: `feature` / `jira` / `controls` / `effect_chains` / `events` /
+   `lifecycle_events` / `invariants` / `waivers` / `notes`. A wrong key **fails loudly** instead of being silently
+   ignored.
+2. Every control needs `id` and `kind`; every `invariants` entry needs `id` and `text` (`CON-xxx` ids are the
+   convention).
+3. Deriving zero obligations means the model is not acceptable and the node does not pass.
+4. Cases for new requirements **must name an OBL-id explicitly**. The `matches` keyword rule only backstops
+   pre-existing requirements and breaks the moment the wording changes (a coverage report marks those `via=keyword`).
+5. A waiver needs `obligation` + `reason` + `approved_by` (plus `date`), and the reason cannot be a refusal such as
+   "cannot do it / none". A waiver means "not this round, because X, and it gets covered then", not "we skip it".
 
-## 常见报错对照
+## Error-to-fix reference
 
-| 报错 | 原因 | 修法 |
+| Message | Cause | Fix |
 | --- | --- | --- |
-| `未知顶层键` | 键名打错或用了不支持的槽位 | 按上面的允许清单改；「格式族」类用 `variant_set` |
-| `派生 0 条 obligation` | controls 写成了注释 / 全部被跳过 | 至少一个 control 且 kind 合法 |
-| `未覆盖 N 条` | 用例行的「对应用户故事」列没写 OBL-id | 把那行义务 id 写进对应用例行 |
-| `用例行只有 N 列被丢弃` | 用例表列数 < 9（规范是 10 列） | 补齐 10 列，顺序见 `assets/functional-cases-template.md` |
+| `unknown top-level key` | a typo or an unsupported slot | follow the allowed list above; use `variant_set` for "format families" |
+| `derived 0 obligations` | `controls` written as comments, or everything skipped | at least one control with a legal kind |
+| `N obligations uncovered` | the case rows' user-story column holds no OBL-id | write that obligation id into the matching case row |
+| `case row dropped with only N columns` | the case table has fewer than 9 columns (the spec is 10) | fill all 10, in the order shown in `assets/functional-cases-template.md` |

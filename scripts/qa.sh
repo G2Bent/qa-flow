@@ -2658,7 +2658,7 @@ def performance_errors(state: dict[str, Any], manifest: dict[str, Any] | None) -
             report_text += art.read_text(encoding="utf-8")
         except OSError:
             continue
-    if "## 性能结果" not in report_text:
+    if "## 性能结果" not in report_text and "## Performance results" not in report_text:
         errors.append("[PERF-REPORT] 声明了压测，最终报告必须含 `## 性能结果` 段（一行一个场景）")
     else:
         for name in names:
