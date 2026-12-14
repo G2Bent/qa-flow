@@ -1,62 +1,66 @@
-# 功能测试用例设计与编写标准
+# Functional case design and writing standard
 
-用于把需求、验收标准、UX 状态和已知风险整理成可 review 的功能测试用例。
+Turns requirements, acceptance criteria, UX states and known risks into reviewable functional test cases.
 
-> 本文件聚焦**单条 case 怎么写**（10 列格式、§8.x 控件类、AC 4 层等内容层规则）。  
-> **流程层规则**（5 步硬流程、4 个 H3 section、`00-main-flows.md` / `00-prd-coverage.md` 元文档）见 [`../process/case-design-workflow.md`](../process/case-design-workflow.md)。
+> This file covers **how to write a single case** (the 10 columns, the §8.x control classes, the four-layer
+> AC and other content-layer rules).
+> **Process-layer rules** (the five-step hard flow, the four H3 sections, the `00-main-flows.md` /
+> `00-prd-coverage.md` meta documents) live in
+> [`../process/case-design-workflow.md`](../process/case-design-workflow.md).
 
-## 1. 目的
+## 1. Purpose
 
-本文档定义一套可复用的功能测试用例编写标准，用于开发前 QA review、人工测试用例设计，以及后续执行设计阶段的基线输入。
+This document defines a reusable standard for writing functional test cases: the pre-development QA review,
+manual test design, and the baseline input for the later execution design stage.
 
-目标是确保测试用例具备以下特点：
+The goal is that cases are:
 
-- 可追溯到需求
-- 结构统一
-- 细节足够执行
-- 能完整覆盖正向、逆向、边界和业务错误场景
+- traceable to a requirement
+- structurally uniform
+- detailed enough to execute
+- complete across happy path, negative path, boundary and business-error scenarios
 
-## 2. 适用场景
+## 2. When it applies
 
-以下产出默认使用本标准：
+These outputs use this standard by default:
 
-- 功能级功能测试用例
-- 基于 PRD 的 QA review 草案
-- 可执行的人工测试用例
-- 开发后执行设计的输入基线
+- functional test cases at feature level
+- PRD-based QA review drafts
+- executable manual test cases
+- the input baseline for post-development execution design
 
-## 3. 输入
+## 3. Inputs
 
-- 需求或 Bug 背景
-- 验收标准
-- 页面或功能影响范围
-- 关键用户路径
-- 已知风险
+- the requirement or bug background
+- acceptance criteria
+- the affected page or feature scope
+- key user paths
+- known risks
 
-如果输入不完整，先列缺口。
+When inputs are incomplete, list the gaps first.
 
-## 4. 硬性规则
+## 4. Hard rules
 
-### 4.1 先保证可追溯性
+### 4.1 Traceability first
 
-每条测试用例都必须至少追溯到以下任一来源：
+Every case must trace to at least one of:
 
-- PRD 用户故事
-- 验收标准
-- UX 行为说明
-- 业务规则
-- 已知风险
-- 明确写出的边界情况
+- a PRD user story
+- an acceptance criterion
+- a UX behavior note
+- a business rule
+- a known risk
+- an explicitly written boundary case
 
-### 4.2 按模块分层组织
+### 4.2 Organize by module layers
 
-测试用例表中的 `模块` 列必须统一使用以下格式：
+The `Module` column must use this format:
 
 ```text
-<1级模块> / <2级模块>
+<level-1 module> / <level-2 module>
 ```
 
-示例：
+Examples:
 
 - `Order List / List`
 - `Order List / Filter`
@@ -65,543 +69,584 @@
 - `Order List / Delete`
 - `Order List / Order Sync`
 
-### 4.3 只写可直接验证的断言
+### 4.3 Write only directly verifiable assertions
 
-预期结果必须写成可直接判断对错的内容。
+The expected result must be something a reader can judge true or false immediately.
 
-不要写：
+Do not write:
 
-- 符合 PRD
-- 正确展示
-- 正常显示
-- 按规则处理
-- 结果正确
-- 功能正常
+- matches the PRD
+- displays correctly
+- shows normally
+- handled per the rules
+- the result is correct
+- the feature works
 
-应写：
+Write instead:
 
-- 具体字段名
-- 具体文案
-- 具体按钮状态变化
-- 具体列表变化
-- 具体文件名
-- 具体空态文案
-- 哪些数据应该出现
-- 哪些数据不应该出现
+- a concrete field name
+- concrete copy
+- a concrete button state change
+- a concrete list change
+- a concrete file name
+- concrete empty-state copy
+- which data should appear
+- which data should not appear
 
-### 4.4 Case 内容纯净度（实现层信息隔离，硬要求）
+### 4.4 Case purity (implementation-layer isolation, hard requirement)
 
-**Case 是测试的依据，不是实现状态的留言板**。功能用例文档的 case 行内容（标题 / 前置条件 / 步骤 / 预期结果 / 优先级 / 场景类型 / 归属）只允许包含以下来源：
+**A case is the basis for testing, not a message board for implementation state.** A case row (title /
+preconditions / steps / expected result / priority / scenario type / owner) may draw only on:
 
-1. **PRD 真值**：业务规则、AC 期望行为、字段语义、显示文案、阶段限制（含 `Coming soon`，但只有 PRD 文档明示时才能入 case）
-2. **catalog 数据状态**：seed 是否存在 / 是否充分（`data_insufficient` 标注合法）
-3. **测试技术规范**：R4 逐条断言、seed 标记、归属（`Playwright` / `HTTPRunner` / `Playwright + HTTPRunner` / `Manual`）
-4. **设计稿输入状态**：`design 缺失` 明示，用于断言细化提示
+1. **PRD truth**: business rules, expected behavior of an AC, field semantics, display copy, staged limitations (including `Coming soon`, but only when the PRD states it)
+2. **catalog data state**: whether a seed exists or suffices (a `data_insufficient` note is legal)
+3. **test-technique conventions**: the four-layer assertion, seed markers, the owner (`Playwright` / `HTTPRunner` / `Pytest` / `Playwright + HTTPRunner` / `Manual`)
+4. **design-input state**: an explicit `design missing` note used to flag assertion refinement
 
-**禁止**写入 case 内容的实现层信息：
+Implementation-layer information that may **not** appear in a case:
 
-- ❌ `bug_sentinel` / `今日 RED` / `今日 GREEN` / `预期失败` —— 执行层结果，case 设计层不预判
-- ❌ `BE 未实现` / `BE 静默丢弃` / `BE 待补齐` / `BE 缺字段` / `backend_not_implemented`
-- ❌ `FE 未渲染` / `FE 未实现` / `FE_NI` / `frontend_not_implemented`
-- ❌ `Coming soon → bug_sentinel` / `Coming soon → BE 缺字段` 等复合实现层注释
-- ❌ `负责人 决策本期不实现` / `PR #137 删除 dead param` / `pending-qa-skip` 等过程性元信息
-- ❌ `测试时如果 BE 没补齐` / `当 FE 落地后` / 时间相关条件
-- ❌ `今日 BE 静默丢弃所以 RED` / `BE 补齐字段后用例自然 GREEN` 等执行结果预测
+- ❌ `bug_sentinel` / `RED today` / `GREEN today` / `expected to fail` — execution results; the design layer does not predict them
+- ❌ `BE not implemented` / `BE silently dropping` / `BE to be completed` / `BE missing field` / `backend_not_implemented`
+- ❌ `FE not rendered` / `FE not implemented` / `FE_NI` / `frontend_not_implemented`
+- ❌ compounds such as `Coming soon → bug_sentinel` or `Coming soon → BE missing field`
+- ❌ process metadata such as `owner decided not to implement this round` / `PR #137 removed the dead param` / `pending-qa-skip`
+- ❌ time-relative conditions such as `if the BE is not ready during testing` / `once the FE lands`
+- ❌ execution predictions such as `RED today because the BE silently drops it` / `the case turns GREEN once the BE adds the field`
 
-#### 禁止：从代码/数据反推的结论 与 工程技巧（2026-06 扩展）
+#### Also forbidden: conclusions reverse-engineered from code/data, and engineering tricks (2026-06 extension)
 
-§4.4 上面的黑名单针对**实现状态**污染；本组针对另一类——**case 嵌入了"看了代码/翻了实例数据才得出的结论"或"为强制某状态而设计的工程技巧"**。两者都让 case 脱离 PRD/catalog 真值，且极易推错。
+The blacklist above targets **implementation-state** pollution. This group targets another kind: a case
+that embeds **a conclusion reached only by reading code or instance data**, or **a trick invented to force
+a state**. Both detach the case from PRD/catalog truth and are very easy to get wrong.
 
-- ❌ **数据分布反推结论**：如"按 catalog 某 filter 组合为空"、"paid 占比 96%"、"该 status 当前无订单"——这是对**实例数据分布**的反推（实测常翻车，如曾把 `unpaid+fulfilled` 当空集、实际租户里非空），既非 PRD 真值、也非 catalog 声明的 seed 状态
-- ❌ **强制状态的工程技巧**：如 far-future 日期、不存在的 keyword、构造特殊 ID 等 hack——空态 / 边界 / 无结果场景应**描述 PRD 行为 + 正常操作步骤**；"用哪个确定性输入产生该状态"由 `qa-execution-design` 选 test-data 负责，不进 case
+- ❌ **data-distribution conclusions**: "this filter combination is empty per the catalog", "paid is 96% of rows", "no orders have this status right now" — reverse-engineered from **instance data distribution**, which regularly misfires (an `unpaid+fulfilled` set once assumed empty turned out non-empty in the tenant), and is neither PRD truth nor a catalog-declared seed state
+- ❌ **engineering tricks to force a state**: far-future dates, a keyword that cannot exist, hand-built special ids — an empty / boundary / no-result scenario should **describe the PRD behavior plus normal steps**; "which deterministic input produces that state" is the test-data choice of `qa-execution-design` and does not enter a case
 
-**头部原则**：case 只描述「**PRD 想要什么 + 用户正常怎么操作**」，绝不嵌入任何"看了代码 / 翻了实例数据才得出的结论"。允许的数据来源仅限本节开头列的 4 类（PRD 真值 / catalog 数据状态 / 测试技术规范 / 设计输入状态）。
+**Headline principle**: a case describes only "**what the PRD wants + how a user normally acts**", never a
+conclusion reached by reading code or instance data. The only legal data sources are the four listed at the
+start of this section (PRD truth / catalog data state / test conventions / design-input state).
 
-#### 反模式与替代写法
+#### Anti-patterns and replacements
 
-| ❌ 错误写法（污染 case） | ✅ 正确写法 |
+| ❌ Wrong (polluted case) | ✅ Correct |
 |---|---|
-| 前置条件：`catalog 缺 pending seed = data_insufficient；Coming soon → BE 静默丢弃 → bug_sentinel` | 前置条件：`catalog 缺 pending seed = data_insufficient` |
-| 预期结果：`接口返 5xx 时 RED；后端补齐后 GREEN` | 预期结果：直接写期望返回的成功结果（按 PRD 真值），失败路径单独成"业务错误"类 case |
-| 备注：`负责人 2026-04-17 决策本期不实现` | （删除——决策过程不属于 case 真值；如 PRD 文档已写"本期 Coming soon"，引用 PRD 章节即可） |
-| 标题：`(BE 未实现) 按 X 筛选` | 标题：`按 X 筛选只返回 X 类订单`（标题描述行为，不描述实现状态） |
+| Preconditions: `catalog lacks a pending seed = data_insufficient; Coming soon → BE silently drops → bug_sentinel` | Preconditions: `catalog lacks a pending seed = data_insufficient` |
+| Expected result: `RED when the API returns 5xx; GREEN once the backend catches up` | Expected result: the expected successful result per PRD truth; the failure path becomes its own "business error" case |
+| Note: `owner decided on 2026-04-17 not to implement this round` | (delete — the decision process is not case truth; if the PRD already says "Coming soon this round", cite the PRD section) |
+| Title: `(BE not implemented) filter by X` | Title: `filtering by X returns only X-class orders` (describe behavior, not implementation state) |
 
-#### `Coming soon` vs `bug_sentinel` 的边界
+#### The `Coming soon` vs `bug_sentinel` boundary
 
-两者**外形相似但来源不同**，必须严格区分：
+They **look alike but come from different places** and must be kept apart:
 
-| 标注 | 来源 | 是否可入 case |
+| Label | Source | May enter a case |
 |---|---|---|
-| `Coming soon` | **PRD 文档明示**（如 PRD §4.2.5 表中"本期状态"列写 `Coming soon`）| ✅ 可——这是 PRD 当下真值，case 可以按"占位行为"断言 |
-| `bug_sentinel` | **执行层观察**（实现没跟上 PRD，导致今日 RED）| ❌ 不可——这是 execution 阶段的状态，由 step-01 之后的 manifest / step 执行 result / step 报告处理（**不在 `tests/qa/functional/` 任何文件内**） |
+| `Coming soon` | **stated by the PRD** (e.g. the "state this round" column in PRD §4.2.5 says `Coming soon`) | ✅ yes — it is PRD truth today, so the case asserts placeholder behavior |
+| `bug_sentinel` | **an execution-layer observation** (implementation lags the PRD, hence RED today) | ❌ no — it is execution-stage state, handled by the manifest, execution results and report (**never inside `tests/qa/functional/`**) |
 
-判别方法：去 PRD 原文检索该字段的"本期状态"——如果 PRD 没写 `Coming soon`，就不能在 case 里出现这个词。
+How to tell: search the PRD for that field's "state this round". If the PRD never says `Coming soon`, the
+word may not appear in a case.
 
-#### Execution-state 标签的承接处（**不在** functional 文档里）
+#### Where execution-state labels belong (**not** in functional documents)
 
-`tests/qa/functional/` 下的文档是 **case-design 阶段** 的产物（pre-dev design）——**全文**（含 case 表格行 + `## 风险与覆盖缺口` / `## 不覆盖项` / `## 维护建议` / `## 待用户 review 的确认点` 等所有段落）都**不应**承接 execution-state 信息。这是 §4.5 输入端规则（不读实现层）在输出端的对称约束——避免同文档内部 case 行纯净但其他段落被实现层信息污染的 side channel。
+Documents under `tests/qa/functional/` are **case-design stage** artifacts (pre-dev design) — **the whole
+document** (case rows plus `## Risks and gaps` / `## Out of scope` / `## Maintenance note` /
+`## Open points for user review` and every other section) must **not** carry execution-state information.
+This is the output-side mirror of the §4.5 input-side rule (do not read the implementation layer): it closes
+the side channel where case rows stay clean while other sections leak implementation state.
 
-execution-state 标签的合法承接处（**在** case-design 阶段产物之外）：
+Legal homes for execution-state labels (**outside** case-design artifacts):
 
-- **step-01 `qa-execution-design` 产出的 manifest**（machine-readable，路径与命名规则详见 `qa-execution-design` SKILL `输出` 一节）：`bug_sentinel: true` / `status: backend_not_implemented` / `data_insufficient: true` 等字段在这里落地
-- **后续 step 执行阶段的产物**（如 step-04 `qa-execution` / step-06 `qa-report` 产出的 result / report；具体 step prompt 见 `flows/qa/step-prompts/`）：可写 `bug_sentinel (K 条)` / `backend_not_implemented (N 条)` 分类清单
-- **risk register / ADR**：跨阶段沉淀的决策（如"某日决策本期不实现 X"等）
+- **the manifest produced by `qa-execution-design`** (machine-readable; paths and naming in its `Output` section): `bug_sentinel: true` / `status: backend_not_implemented` / `data_insufficient: true` land here
+- **artifacts of the later execution stages** (`qa-execution` / `qa-report` producing results and reports; the step prompts live in `flows/qa/step-prompts/`): may list `bug_sentinel (K)` / `backend_not_implemented (N)` classifications
+- **risk register / ADR**: decisions that persist across stages (e.g. "decided on a given date not to implement X this round")
 
-#### functional 文档风险段允许写什么（design 阶段视角）
+#### What the risk sections of a functional document may say (design-stage viewpoint)
 
-`## 风险与覆盖缺口` / `## 不覆盖项` / `## 维护建议` 段**只允许**承载 design 阶段视角的 risk，包括：
+`## Risks and gaps` / `## Out of scope` / `## Maintenance note` may carry **only** design-stage risk:
 
-- ✅ design 输入缺失（如 token 名 / icon 间距 / 菜单位置待 design 输入）
-- ✅ catalog seed 不足（`data_insufficient`，明示 catalog 当前覆盖了什么、还缺什么）
-- ✅ PRD 内部歧义（如 PRD §A 与 §B 描述冲突 → 待 PM 澄清）
-- ✅ PRD 明示的阶段限制（`Coming soon`，引用 PRD 章节即可）
-- ✅ 历史知识库 / ADR 中的已知 risk
+- ✅ missing design input (token names, icon spacing, menu placement awaiting design)
+- ✅ insufficient catalog seeds (`data_insufficient`, stating what the catalog covers and what is missing)
+- ✅ internal PRD ambiguity (PRD §A contradicts §B → awaiting PM clarification)
+- ✅ a staged limitation the PRD states (`Coming soon`, citing the PRD section)
+- ✅ known risk from the historical knowledge base or an ADR
 
-**不允许**承载（即使在风险段也禁止）：
+**Not allowed**, even in a risk section:
 
-- ❌ `bug_sentinel` / `今日 RED` / `预期失败`
-- ❌ `backend_not_implemented` / `frontend_not_implemented` / `BE 未实现` / `FE_NI`
-- ❌ `pending-qa-skip` / `BE 静默丢弃` / `BE 待补齐`
-- ❌ 任何代码 / spec / yaml 实际跑出来的状态
+- ❌ `bug_sentinel` / `RED today` / `expected to fail`
+- ❌ `backend_not_implemented` / `frontend_not_implemented` / `BE not implemented` / `FE_NI`
+- ❌ `pending-qa-skip` / `BE silently dropping` / `BE to be completed`
+- ❌ any state that only comes from running code, a spec or a yaml
 
-case 设计层只负责"PRD 想要什么 + 我用什么数据测"。今日测出来 RED / GREEN 是 step-01 之后执行阶段的事，**与 case 设计阶段产物完全脱钩**。
+The case-design layer owns "what the PRD wants + which data I test with". Whether today's run is RED or
+GREEN is execution work after the manifest, **fully decoupled from case-design artifacts**.
 
-#### 衍生原则
+#### Derived principle
 
-本节衍生自 [`catalog-management.md` §0](../catalog-management.md) 「测试断言以用例设计为真值」的反方向：
+This section is the reverse of [`catalog-management.md` §0](../catalog-management.md) "the case design is
+the source of truth for assertions":
 
-- `catalog-management.md` §0：测试**断言值**应以用例设计为真值，不被实现污染
-- 本节 §4.4：用例**内容本身**也应以 PRD 真值 + catalog 数据 + 设计输入为来源，不被实现污染
+- `catalog-management.md` §0: assertion **values** follow the case design and are not polluted by implementation
+- this §4.4: the case **content** also comes only from PRD truth + catalog data + design input, not from implementation
 
-合在一起：**case 设计是一个完全脱离实现层的工件**——只看 PRD 与数据，不看代码与执行结果。
+Together: **case design is an artifact fully detached from the implementation layer** — read the PRD and the
+data, not the code and the run results.
 
-`qa-design-review` 会按 §4.4 黑名单逐 case 扫描——任一污染词命中 → review 结论必须 `Revise`。
+`qa-design-review` scans every case against the §4.4 blacklist — any hit forces a `Revise` verdict.
 
-### 4.5 Case 设计与实现的工作流程隔离（输入端纯净，硬要求）
+### 4.5 Workflow isolation from implementation (clean input side, hard requirement)
 
-§4.4 规定 case 文档**内容**不能写实现层信息（**输出端**纯净）。
-本节规定 case 设计 / review 的**工作流程**也不能参考实现层信息（**输入端**纯净）。
+§4.4 keeps implementation information out of the case document **content** (clean output side).
+This section keeps implementation information out of the **workflow** as well (clean input side).
 
-#### 合法工作输入（白名单）
+#### Legal working inputs (allowlist)
 
-`qa-case-design` 与 `qa-design-review` 在执行时**只允许**读以下来源：
+`qa-case-design` and `qa-design-review` may read only:
 
-1. **PRD 文档**（含 AC、字段表、阶段限制说明、设计意图）
-2. **设计稿 / 设计文档**（Figma / 视觉评审记录）
-3. **历史知识库**（`catalog-management.md` / ADR / 跨域知识 / 历史 risk register）
-4. **catalog seed 数据**（`tests/qa/test-data/seeds/catalog.json`）
-5. **现有 functional 用例基线**（`tests/qa/functional/`，用于 Keep / Update / Add 分类）
+1. **the PRD** (ACs, field tables, staged limitations, design intent)
+2. **design references / design doc** (Figma, visual review notes)
+3. **the historical knowledge base** (`catalog-management.md` / ADR / cross-domain knowledge / risk register)
+4. **catalog seed data** (`tests/qa/test-data/seeds/catalog.json`)
+5. **the existing functional baseline** (`tests/qa/functional/`, for the Keep / Update / Add classification)
 
-#### 禁止作为 case design / review 的输入
+#### Forbidden inputs for case design / review
 
-- ❌ `apps/frontend/` 源代码
-- ❌ `apps/backend/` 源代码
-- ❌ `apps/contracts/` GraphQL schema 实际字段
-- ❌ Playwright spec 文件实际内容（执行层产物）
-- ❌ HTTPRunner yaml 文件实际内容（执行层产物）
-- ❌ 已有 spec 跑出来的 RED / GREEN 实际状态
-- ❌ Agent 探索代码库返回的"BE 未实现 X" / "FE 未渲染 Y" / "组件已开发但没接入 OrderDetailShell" 等结论
-- ❌ git log / commit 历史中关于"PR #N 删除 / 修复 X 字段"的实现层细节
+- ❌ source code under `apps/frontend/`
+- ❌ source code under `apps/backend/`
+- ❌ actual GraphQL schema fields under `apps/contracts/`
+- ❌ the actual content of Playwright specs (execution artifacts)
+- ❌ the actual content of HTTPRunner yaml (execution artifacts)
+- ❌ the actual RED / GREEN state of existing specs
+- ❌ conclusions from agent code exploration ("the BE does not implement X", "the FE does not render Y", "the component exists but is not wired into OrderDetailShell")
+- ❌ implementation detail from git log / commit history ("PR #N removed / fixed the X field")
 
-#### 为什么
+#### Why
 
-- case 设计参考了"代码层 BE 未实现 X" → case 自动降级为"今日不测 X" → **PRD 真值被实现现状替代**
-- review 参考了"代码层 indeterminate 已实现" → 标 Keep 而不按 PRD 重新评估 → **reviewer 默认信任了实现而非 PRD**
-- case 应该是 **PRD-driven**，不是 **implementation-driven**——后者会让 case 退化成"实现现状的镜子"，**失去发现 PRD 与实现 gap 的能力**
+- if case design knows "the BE does not implement X", the case silently degrades to "do not test X today" → **PRD truth replaced by the current implementation**
+- if review knows "indeterminate is already implemented in code", it marks Keep without re-reading the PRD → **the reviewer trusted the implementation over the PRD**
+- cases must be **PRD-driven**, not **implementation-driven** — the latter turns them into a mirror of the current implementation and **destroys the ability to find the PRD-versus-implementation gap**
 
-#### 反模式（禁止）
+#### Anti-patterns (forbidden)
 
-- ❌ "我用 Agent 探索 `apps/frontend/` 发现 indeterminate 已实现 → case 改为 Keep"
-- ❌ "代码确认 BE 没暴露 returnStatuses → case 改为 Coming soon 占位"
-- ❌ "Playwright spec 现在 skip 这个 case → 我把它从 functional 用例删除"
-- ❌ "我跑一遍 spec 看哪些 RED → 给 case 加 bug_sentinel"
-- ❌ "看接口 schema 没有 X 字段 → 不写 X 相关 case"
+- ❌ "I explored `apps/frontend/` with an agent, indeterminate is implemented → change the case to Keep"
+- ❌ "the code confirms the BE does not expose returnStatuses → change the case to a Coming soon placeholder"
+- ❌ "the Playwright spec skips this case right now → remove it from the functional cases"
+- ❌ "let me run the specs to see which are RED → add bug_sentinel to the cases"
+- ❌ "the schema has no X field → write no cases about X"
 
-#### 与执行层的边界
+#### Boundary with the execution layer
 
-| 阶段 | 是否可读代码 |
+| Stage | May read code |
 |---|---|
-| `qa-gap-analysis` | ❌ 不可（只对照 PRD / 设计 / 知识库 / 现有用例） |
-| **`qa-case-design`** | **❌ 不可** |
-| **`qa-design-review`** | **❌ 不可** |
-| `qa-execution-design` (step-01) | ✅ 可——把 case 落到 manifest / field_matrix / automation_mapping 时需要参考代码 |
-| `qa-automation` (step-03) | ✅ 可——写 spec / yaml 必须参考代码选择器与字段 |
-| `qa-execution` / `qa-report` | ✅ 可 |
+| `qa-gap-analysis` | ❌ no (only PRD / design / knowledge base / existing cases) |
+| **`qa-case-design`** | **❌ no** |
+| **`qa-design-review`** | **❌ no** |
+| `qa-execution-design` | ✅ yes — landing cases into the manifest / field_matrix / automation_mapping needs code |
+| `qa-automation` | ✅ yes — writing specs and yaml needs the real selectors and fields |
+| `qa-execution` / `qa-report` | ✅ yes |
 
-只有进入 step-01 后，"代码事实"才作为合法输入参与 manifest / risk register 的标注（如 `bug_sentinel: true` / `status: backend_not_implemented`）。case 设计层与代码完全脱钩。
+Only from the manifest onward does "code fact" become a legal input, feeding annotations such as
+`bug_sentinel: true` / `status: backend_not_implemented`. The case-design layer is fully detached from code.
 
-#### 例外（仍合法）
+#### Exceptions (still legal)
 
-- ✅ catalog seed 数据是合法输入（数据层，与实现无关）
-- ✅ 现有 functional 用例基线是合法输入（基线分类用，但**分类依据是 PRD vs 现有用例的语义比对，不是 PRD vs 代码的状态比对**）
-- ✅ 阅读 PRD 时如发现 PRD 内部不一致或字段命名歧义，标 risk 并请 PM 澄清——不能用代码事实替 PM 拍板
+- ✅ catalog seed data is a legal input (data layer, unrelated to implementation)
+- ✅ the existing functional baseline is a legal input (for classification, but **the basis is PRD versus existing cases by meaning, not PRD versus code by state**)
+- ✅ when the PRD is internally inconsistent or a field is ambiguously named, record the risk and ask the PM — code facts may not decide for the PM
 
-#### 衍生原则
+#### Derived principle
 
-§4.4（输出端） + §4.5（输入端） 合在一起 = **case 设计是 PRD + catalog + design 的纯粹产物**：
+§4.4 (output side) and §4.5 (input side) together mean **case design is a pure product of PRD + catalog + design**:
 
-- **输入端（§4.5）**：只读 PRD / 设计稿 / catalog / 历史用例
-- **输出端（§4.4）**：只写 PRD 真值 / catalog 数据状态 / 测试技术规范
+- **input (§4.5)**: read only the PRD, design references, catalog and historical cases
+- **output (§4.4)**: write only PRD truth, catalog data state and test conventions
 
-代码层（前端 / 后端 / spec / yaml）在 case 设计阶段**完全不可见**。
+The code layer (frontend / backend / spec / yaml) is **invisible** during case design.
 
-`qa-design-review` 会按 §4.5 检查输入来源——如发现 reviewer / 作者引用了代码事实（如"代码层确认 X"、"agent 探索 apps/X 发现 Y"），结论必须 `Revise` 并要求重新基于 PRD 真值评估。
+`qa-design-review` checks the input source per §4.5 — if the reviewer or author cites code facts ("the code
+confirms X", "exploring apps/X shows Y"), the verdict must be `Revise` and the work re-evaluated from PRD truth.
 
-## 5. 必须覆盖的场景类型
+## 5. Scenario types that must be covered
 
-每个功能模块必须覆盖：
+Every module must cover:
 
-- 正向流程
-- 逆向流程
-- 边界场景
-- 业务错误校验
+- happy path
+- negative path
+- boundary
+- business-error validation
 
-如果某一类没有覆盖，必须显式说明缺失项。
+If a class is not covered, state the gap explicitly.
 
-## 6. 编写前的必备输入
+## 6. Inputs required before writing
 
-优先收集：
+Collect first:
 
-- PRD 或需求文档
-- 用户故事
-- 验收标准
-- 明确写出的边界情况
-- UX 设计稿或交互说明
-- 已知风险
+- the PRD or requirement document
+- user stories
+- acceptance criteria
+- explicitly written boundary cases
+- design references or interaction notes
+- known risks
 
-如果输入不完整，不要默默脑补，必须：
+When inputs are incomplete, never fill the gaps silently — either:
 
-- 阻塞最终定稿，或
-- 显式写成“测试假设”
+- block the final draft, or
+- write the assumption explicitly as a **test assumption**
 
-## 7. 编写规则
+## 7. Writing rules
 
-### 7.1 验收标准必须拆开落成用例
+### 7.1 Every acceptance criterion becomes a case
 
-每条验收标准都应拆成一条或多条可执行测试用例，不能只保留高层 bullet。
+Each acceptance criterion is decomposed into one or more executable cases; a high-level bullet alone is not enough.
 
-### 7.2 PRD 中写明的边界情况必须单独成用例
+### 7.2 Boundary cases stated in the PRD get their own cases
 
-例如：
+For example:
 
-- 无匹配结果时展示空态插图和指定文案
-- 滞留天数输入框仅接受正整数
-- 删除操作有最大批量限制
-- 导出有最大数据量限制
+- no match → the specified empty-state illustration and copy
+- the aging-days input accepts positive integers only
+- delete has a maximum batch size
+- export has a maximum data volume
 
-### 7.3 步骤必须完整
+### 7.3 Steps must be complete
 
-步骤至少应写清楚：
+Steps state at least:
 
-1. 用户如何进入页面
-2. 用户点击了什么
-3. 用户输入了什么
-4. 用户选择了什么
-5. 用户如何确认或取消
+1. how the user reaches the page
+2. what the user clicks
+3. what the user types
+4. what the user selects
+5. how the user confirms or cancels
 
-### 7.4 预期结果必须覆盖最终状态
+### 7.4 The expected result covers the final state
 
-预期结果必须同时覆盖：
+The expected result covers both:
 
-- 即时反馈
-- 操作完成后的最终页面 / 数据状态
+- the immediate feedback
+- the final page / data state once the action completes
 
-### 7.5 PRD 已出现但定义不完整的项先列风险，再决定是否补扩展性用例
+### 7.5 Items the PRD mentions without defining: risk first, extension cases second
 
-如果 PRD 中已经出现某个能力、字段、入口或交互，但规则、口径、边界或 UX 细节没有写清楚：
+When the PRD mentions a capability, field, entry point or interaction whose rules, definitions, boundaries
+or UX detail are unclear:
 
-- 不要直接把它写成正式断言
-- 先把它列为 `风险项 / 待确认项`
-- 明确指出当前不确定的点是什么，以及为什么还不能定成最终用例
-- 如果该能力属于高频路径、高风险操作或关键业务链路，可以补一组“扩展性测试用例”或“基于测试假设的草案用例”
-- 草案用例必须显式标注依赖的测试假设，待产品或研发确认后再升级为正式用例
+- do not turn it into a formal assertion yet
+- record it under `risks / open points` first
+- state what is uncertain and why it cannot become a final case yet
+- if the capability sits on a high-traffic path, a high-risk operation or a critical business chain, add a set of "extension cases" or "draft cases based on test assumptions"
+- a draft case must name the assumption it depends on, and is upgraded to a formal case only after product or engineering confirms
 
-### 7.6 前端依赖接口字段展示时必须覆盖空值、防御性展示和字段缺失
+### 7.6 Field-driven display must cover null, defensive display and missing fields
 
-只要页面依赖接口字段渲染，就不能只覆盖“正常值”。
+Whenever a page renders from API fields, "the normal value" is not enough.
 
-至少根据实际业务覆盖以下一项或多项：
+Cover at least one or more of the following, as the business requires:
 
-- 返回空字符串
-- 返回 `null`
-- 字段缺失
-- 返回空数组
-- 返回空对象
-- 使用占位值或回退文案
+- an empty string
+- `null`
+- a missing field
+- an empty array
+- an empty object
+- a placeholder or fallback copy
 
-常见适用字段：
+Fields this usually applies to:
 
-- 实体基础字段（id / 标题 / 作者 / 时间）
-- 计数与聚合字段（likeCount / commentCount / tagCount）
-- 列表与排序相关字段（sort / order / cursor / limit）
-- 关联实体字段（评论作者、标签、话题）
+- entity basics (id / title / author / time)
+- counts and aggregates (likeCount / commentCount / tagCount)
+- list and ordering fields (sort / order / cursor / limit)
+- related-entity fields (comment author, tags, topics)
 
-如果某字段在设计或实现上依赖特定回退文案，例如 `-`、`--`、`暂无内容`，必须把回退文案单独落成测试用例。
+When the design or implementation specifies a fallback copy such as `-`, `--` or `nothing yet`, that
+fallback copy gets its own case.
 
-### 7.7 本阶段只给建议执行归属，不做自动化映射
+### 7.7 This stage only suggests an execution owner; no automation mapping
 
-功能测试用例在开发前阶段只需要补充“建议执行归属”，用于提示后续执行设计更适合走哪类验证：
+Before development a functional case only carries a **suggested execution owner**, hinting at which kind of
+verification fits later:
 
 - `Playwright`
 - `HTTPRunner`
+- `Pytest`
 - `Playwright + HTTPRunner`
+- `Playwright + Pytest`
 - `Manual`
 
-这里不要求写最终自动化映射，也不要求提前写脚本路径、case 名称或 YAML step。
+Final automation mapping, script paths, test names and YAML steps are not required here.
 
-## 8. 特殊功能规则
+## 8. Rules for specific feature classes
 
-### §8.0 总则：每条覆盖项必须对应至少 1 个独立 case（硬要求）
+### §8.0 General rule: every coverage item needs at least one independent case (hard requirement)
 
-§8.1–§8.10 列出的每条覆盖项都是 **case-design 的强制下限**：
+Every coverage item listed in §8.1–§8.10 is a **mandatory floor for case design**:
 
-- 每条覆盖项 → 至少 1 个独立 case
-- 覆盖项里出现 **"每个 X"** / **"N 个 X"** 等枚举语义时（如 §8.3 ③ "点击 tab 后结果集如何变化"——每个可点击 tab 都是一个独立的"点击行为"），必须按枚举值数量产出 **N 个 case**——**不允许**用"测一个代表 + 其余逻辑同构"的捷径合并
+- each coverage item → at least one independent case
+- when an item says **"each X"** or **"N Xs"** (e.g. §8.3 ③ "how the result set changes after clicking a tab" — every clickable tab is a separate click behavior), produce **N cases**, one per enumerated value — the shortcut "test one representative, the rest are logically isomorphic" is **not allowed**
 
-#### §8.0.1 展开以「页面/表单完整控件 inventory」为基准（不是主流程触达的控件）
+#### §8.0.1 Expand from the complete control inventory of the page, not from controls a main flow touches
 
-§8.x 的展开输入集，必须是**当前 scope 内每个页面 / 表单 / 弹窗的完整控件清单（inventory）**，而**不是**主流程（Step 1/2）恰好触达的那些控件。
+The input set for §8.x expansion is the **complete control inventory** of every page, form and dialog in
+scope — **not** only the controls that the main flows (Step 1/2) happen to touch.
 
-硬流程：
-1. 先对每个页面 / 表单 / 弹窗**逐一列出全部控件**——每个输入框、开关、单/多选、日期、增删列表、**折叠区 / 二级配置子区 / 条件出现的子表单**都算一项，无论它是否出现在任何主流程里。
-2. 再对清单里的**每一项**套 §8.1–§8.10 展开成 case。
-3. "这个控件 / 子区不在任何主流程里" **不是**跳过展开的理由——独立配置区、折叠面板、二级开关后才出现的子表单是最常见的漏点。
+Hard flow:
 
-> 为什么：§8.x 若锚在"主流程触达的控件"上，任何没进 headline flow 的表单子区块（独立配置区 / 折叠区 / 二级开关子表单）就会整段静默蒸发——主流程驱动天然看不见它们。控件清单驱动才能保证"页面上能点到的东西"都被枚举。
+1. list **every control** of each page, form and dialog one by one — each input, toggle, radio/checkbox group, date field, add/remove list, **collapsible area, second-level config sub-area, conditionally rendered sub-form** counts, whether or not it appears in any main flow.
+2. then apply §8.1–§8.10 to **each** inventory item and expand it into cases.
+3. "this control or sub-area is in no main flow" is **not** a reason to skip expansion — standalone config areas, collapsed panels and sub-forms behind a second-level toggle are the most common blind spots.
 
-**反模式（禁止）**：
+> Why: if §8.x anchors on "controls the main flows touch", any form sub-block that never entered a headline
+> flow (standalone config area, collapsed area, second-level toggle sub-form) silently evaporates — main-flow
+> driving cannot see them by construction. Only control-inventory driving guarantees that everything clickable
+> on the page is enumerated.
 
-- ❌ 4 个 active tab（All / Fulfilled / Partially fulfilled / Unfulfilled）只写 1 条"点击 Unfulfilled"案例就声称覆盖了 §8.3 ③——3 个 tab 没有 case
-- ❌ filter 组里 5 个枚举值只测 1 个值就声称覆盖了"每组的选项"
-- ❌ checkbox 单选/反选/全选/取消全选/半选态只写"勾选行为正常"一句概括
-- ❌ §8.x 只展开主流程触达的控件，遗漏未进入主流程的表单子区块（独立配置区 / 折叠面板 / 二级开关后才出现的子表单 / 条件渲染的子选项）——违反 §8.0.1 控件清单驱动
+**Anti-patterns (forbidden)**:
 
-如某条覆盖项确实因技术或业务原因无法验证（如 Coming soon 占位 tab 不可点击 → §8.3 ③ 不适用，§8.3 ⑧ 不支持 tab 行为适用），必须在 functional markdown 的「风险与覆盖缺口」段显式声明，不允许默默跳过。
+- ❌ 4 active tabs (All / Fulfilled / Partially fulfilled / Unfulfilled) with one "click Unfulfilled" case, claimed as covering §8.3 ③ — 3 tabs have no case
+- ❌ a filter group with 5 enum values, one tested, claimed as covering "the options of each group"
+- ❌ checkbox select / invert / select-all / clear-all / indeterminate compressed into "checking behaves normally"
+- ❌ §8.x expanding only controls a main flow touches and missing form sub-blocks outside the main flow (standalone config area / collapsed panel / sub-form behind a second-level toggle / conditionally rendered sub-option) — violates the §8.0.1 inventory rule
 
-> 本节衍生自 [`catalog-management.md` §0](../catalog-management.md) "测试断言以用例设计为真值"原则：每个枚举值都是用例设计真值的一部分，省略 = 用实现的"逻辑同构"假设替代设计。`qa-design-review` 会按 §8.x 逐条强制 checklist——任一覆盖项缺失 → review 结论必须 `Revise`。
+When a coverage item genuinely cannot be verified for a technical or business reason (e.g. a `Coming soon`
+placeholder tab cannot be clicked, so §8.3 ③ does not apply while §8.3 ⑧ on unsupported-tab behavior does),
+state it explicitly under `## Risks and gaps`; silently skipping is not allowed.
 
-### 8.1 输入类
+> This section derives from [`catalog-management.md` §0](../catalog-management.md) "the case design is the
+> source of truth for assertions": every enum value is part of that truth, so omitting one substitutes the
+> implementation's "logical isomorphism" assumption for design. `qa-design-review` walks §8.x item by item —
+> a missing coverage item forces a `Revise` verdict.
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.1 Inputs
 
-- 最大长度
-- **支持 / 不支持的字符集** —— **支持** + **不支持** 各独立 case，且支持/不支持中的不同字符类（中文 / unicode / emoji / 特殊字符等）应进一步拆分
-- 空输入
-- 纯空格输入
-- 特殊字符输入
-- 超长输入
-- 非法数字输入
+Each needs at least one independent case (per §8.0):
 
-### 8.2 列表 / 表格类
+- maximum length
+- **supported / unsupported character classes** — separate cases for supported and unsupported, and split the classes within each (CJK / unicode / emoji / special characters)
+- empty input
+- whitespace-only input
+- special characters
+- over-long input
+- invalid numeric input
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.2 Lists and tables
 
-- 默认每页条数
-- 分页行为
-- 最后一页展示规则
-- 首次无数据展示
-- 筛选无结果展示
-- 多行 / 子行展示规则
-- 无关联数据展示规则
-- 列表与 search / filter / tabs / sort / pagination 的联动行为
+Each needs at least one independent case (per §8.0):
 
-### 8.3 Tabs / Views 类
+- default page size
+- pagination behavior
+- the last-page rule
+- first render with no data
+- no results after filtering
+- multi-row and sub-row display rules
+- display rules with no related data
+- interaction with search / filter / tabs / sort / pagination
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.3 Tabs and views
 
-- 默认选中哪个 tab
-- tab 展示顺序
-- **点击 tab 后结果集如何变化** —— **N case**（N = 可点击 tab 数量；每个 active tab 必须有独立 case 验证接口请求 + 响应结果集）
-- tab 切换后页码是否重置
-- tab 切换后 search / filter / sort 是否保留、清空或重置
-- 当前 tab 的高亮状态
-- tab count 是否展示，以及 count 是否与结果口径一致
-- 不支持的 tab（如 Coming soon 占位）是否禁用、隐藏或给出提示——**每个不支持的 tab** 都需 case 验证其 disabled 行为
+Each needs at least one independent case (per §8.0):
 
-### 8.4 按钮 / CTA 类
+- which tab is selected by default
+- tab order
+- **how the result set changes after clicking a tab** — **N cases** (N = clickable tabs; every active tab needs its own case verifying the request and the resulting set)
+- whether the page number resets after a tab switch
+- whether search / filter / sort survive, clear or reset after a tab switch
+- the highlight state of the current tab
+- whether tab counts are shown and whether they match the result definition
+- unsupported tabs (e.g. a `Coming soon` placeholder) — disabled, hidden or a hint; **each unsupported tab** needs a case verifying its disabled behavior
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.4 Buttons and CTAs
 
-- 默认可点击或禁用状态
-- hover / active / loading / success / error 后状态—— **5 case**（每个状态独立）
-- 点击一次与重复点击
-- 点击后文案变化
-- 点击取消后是否恢复原状态
-- 点击后是否联动影响其他控件或数据区块
-- 高风险按钮是否有确认、警告或拦截
+Each needs at least one independent case (per §8.0):
 
-### 8.5 选择器 / 勾选控件类
+- default clickable or disabled state
+- hover / active / loading / success / error states — **5 cases** (one per state)
+- a single click versus repeated clicks
+- copy changes after clicking
+- whether cancel restores the previous state
+- whether clicking affects other controls or data blocks
+- whether a high-risk button has a confirmation, warning or interception
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.5 Selectors and check controls
 
-- checkbox：单选、反选、全选、取消全选、半选态—— **5 case**（每个状态独立）
-- radio：默认值、切换值、重复点击—— **3 case**
-- select / multi-select：选择、取消、清空、重复选择—— **4 case**
-- tag selector：新增、单删、批量清空、重复值处理—— **4 case**
-- date picker：开始、结束、清空和非法区间—— **4 case**
-- 任意选择器在保存、应用、取消、重置后的最终状态—— **4 case**（每个 action 独立）
+Each needs at least one independent case (per §8.0):
 
-### 8.6 高风险操作
+- checkbox: select, invert, select-all, clear-all, indeterminate — **5 cases** (one per state)
+- radio: default value, switching value, repeated click — **3 cases**
+- select / multi-select: select, deselect, clear, repeated selection — **4 cases**
+- tag selector: add, remove one, clear all, duplicate handling — **4 cases**
+- date picker: start, end, clear, invalid range — **4 cases**
+- the final state of any selector after save, apply, cancel and reset — **4 cases** (one per action)
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.6 High-risk operations
 
-- 警告提示
-- 二次确认
-- 禁用状态
-- 业务拦截条件—— **N case**（每个拦截条件独立）
-- 操作后的最终结果
+Each needs at least one independent case (per §8.0):
 
-### 8.7 导出类
+- warning prompt
+- second confirmation
+- disabled state
+- business interception conditions — **N cases** (one per condition)
+- the final result of the operation
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.7 Exports
 
-- 导出范围
-- 导出模式—— **N case**（每个支持的导出模式独立）
-- 导出字段
-- 文件名
-- 下载行为
-- 数据量上限拦截
-- 导出中的 Loading 状态
-- 打开文件后的内容验证
+Each needs at least one independent case (per §8.0):
 
-### 8.8 筛选类
+- export scope
+- export mode — **N cases** (one per supported mode)
+- exported fields
+- file name
+- download behavior
+- data-volume limit interception
+- loading state during export
+- content verification after opening the file
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+### 8.8 Filters
 
-- 筛选组
-- 筛选组顺序
-- **每组的选项和选项顺序** —— **N case**（每个选项独立验证应用后结果集）
-- 应用后如何生效
-- 多条件组合生效方式—— **M case**（每种典型组合独立）
-- 已应用 tag 展示
-- 单个 tag 删除
+Each needs at least one independent case (per §8.0):
+
+- filter groups
+- group order
+- **the options of each group and their order** — **N cases** (one per option, verifying the resulting set after applying it)
+- how applying takes effect
+- how multi-condition combinations compose — **M cases** (one per typical combination)
+- the applied-tag display
+- removing a single tag
 - `Clear all`
-- 无匹配结果展示
-- 非法输入处理
+- no-match display
+- invalid input handling
 
-### 8.9 搜索类
+### 8.9 Search
 
-每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+Each needs at least one independent case (per §8.0):
 
-- 搜索入口
-- **支持搜索哪些字段** —— **N case**（每个支持搜索的字段独立）
-- 最大长度
-- **支持哪些字符** —— **每类字符** 至少 1 case（特殊字符 / 中文 / unicode / 数字 等独立）
-- 是否 trim 首尾空格
-- 非法输入处理
-- 哪些记录应该出现
-- 哪些记录不应该出现
+- search entry point
+- **which fields are searchable** — **N cases** (one per supported field)
+- maximum length
+- **which characters are supported** — at least one case per character class (special characters / CJK / unicode / digits)
+- whether leading and trailing whitespace is trimmed
+- invalid input handling
+- which records should appear
+- which records should not appear
 
-### 8.10 接口字段驱动展示类
+### 8.10 API field-driven display
 
-如果页面展示依赖接口字段，每条都必须有至少 1 个独立 case（按 §8.0 总则）：
+When the page renders from API fields, each needs at least one independent case (per §8.0):
 
-- 正常值展示
-- 空值 / null / 缺字段回退—— **3 case**（空字符串 / null / 字段缺失各独立，区分语义不同）
-- 列表页与详情页的字段口径一致性
-- 接口返回类型错误或不可用时的错误展示
-- 同一字段在多个组件中的回退文案是否一致
+- normal value display
+- empty / null / missing-field fallback — **3 cases** (empty string, null and missing field are separate, since their semantics differ)
+- consistency of the same field's definition between list and detail pages
+- error display when the API returns a wrong type or is unavailable
+- consistency of the fallback copy for one field across components
 
-## 9. 设计原则
+## 9. Design principles
 
-- 用例必须可追溯到需求、规则或风险
-- 区分主流程、边界场景、错误场景和不覆盖项
-- 至少覆盖 `P0 / P1 / P2`
-- 明确前置条件、步骤和预期结果
-- 所有高频控件默认要求覆盖“选中 / 取消 / 清空 / 重置 / 禁用 / 重复操作”
-- 所有列表页默认要求覆盖 `tabs + search + filter + sort + pagination` 的联动
-- 所有接口字段驱动的展示默认要求覆盖“正常值 + 防御性回退”
-- 给用户 review 的功能测试用例必须直接使用统一模板：
+- cases trace to a requirement, rule or risk
+- separate main flows, boundary scenarios, error scenarios and out-of-scope items
+- cover at least `P0 / P1 / P2`
+- state preconditions, steps and expected results explicitly
+- every high-traffic control covers "select / deselect / clear / reset / disable / repeat"
+- every list page covers the `tabs + search + filter + sort + pagination` interplay
+- every field-driven display covers "normal value + defensive fallback"
+- cases handed to the user for review use the standard template:
   - `../../assets/functional-case-template.md`
-- 字段定义、`建议执行归属` 的合法写法、自动化覆盖建议和人工验收建议，全部以模板内容为准
-- 即使已有自动化，也要保留一部分人工执行建议，至少覆盖主流程、样式变更和交互体验
+- field definitions, the legal owner values, automation suggestions and manual-acceptance suggestions all follow the template
+- even with automation in place, keep some manual execution advice — at least for main flows, style changes and interaction experience
 
-## 10. 强制输出结构
+## 10. Mandatory output structure
 
-每份 functional 用例文件**必须**按以下顺序与 H3 section 结构组织。各文件结构 hash 必须一致，方便 reviewer 机械对照。
+Every functional case file **must** follow this order and this H3 structure, so reviewers can compare files mechanically.
 
-### 10.1 文档级 H2 section 顺序
+### 10.1 Document-level H2 order
 
 ```markdown
-# <Module 标题>
+# <Module title>
 
-## 测试范围
-## 输入资料
-## Review 结论
-## 功能测试用例   ← H3 section 见 §10.2
-## 风险与覆盖缺口
-## 维护建议
+## Test scope
+## Inputs
+## Review verdict
+## Functional test cases   ← H3 sections in §10.2
+## Risks and gaps
+## Maintenance note
 ```
 
-### 10.2 `## 功能测试用例` 内部强制使用 4 个 H3 section
+The engine accepts the Chinese headings (`## 测试范围` / `## 输入资料` / `## Review 结论` / `## 功能测试用例` /
+`## 风险与覆盖缺口` / `## 维护建议`) as aliases for these, so either set parses.
 
-| H3 标题 | 内容范围 | 默认优先级 | 来源 |
+### 10.2 The four mandatory H3 sections inside `## Functional test cases`
+
+| H3 title | Scope | Default priority | Source |
 | --- | --- | --- | --- |
-| `### 1. 端到端主流程` | 完整 user journey（进入 → 填字段 → 提交 → UI 更新 → 持久化），1 条 case 串完整个流程 | P0 | Step 2 产物，详见 [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §1 |
-| `### 2. 结构性存在 + 接口字段驱动展示` | 页面静态结构、表头、badge 枚举、空态、§8.10 字段驱动展示 | P0/P1 | 页面静态部分 + §8.10 |
-| `### 3. PRD delta 业务规则` | 高风险拦截、引用保护、跨模块约束、PRD 明示的特殊规则 | P0/P1 | §8.6 + PRD-only delta |
-| `### 4. §8.x 控件类完备性补丁` | hover / active / loading / success / error 等控件子状态 | P1/P2 | §8.1 / §8.4 / §8.5 / §8.8 / §8.9 |
+| `### 1. End-to-end main flows` | the full user journey (enter → fill fields → submit → UI update → persistence), one case walking the whole flow | P0 | Step 2 output, see [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §1 |
+| `### 2. Structural presence + field-driven display` | page static structure, headers, badge enums, empty states, §8.10 field-driven display | P0/P1 | the static page anatomy + §8.10 |
+| `### 3. PRD delta business rules` | high-risk interception, reference protection, cross-module constraints, special rules the PRD states | P0/P1 | §8.6 + PRD-only delta |
+| `### 4. §8.x control completeness patches` | control sub-states such as hover / active / loading / success / error | P1/P2 | §8.1 / §8.4 / §8.5 / §8.8 / §8.9 |
 
-**section 顺序 = 读者认知顺序（用户视角 → 静态结构 → 业务规则 → 控件细节）**，不允许颠倒。
+**Section order mirrors how a reader thinks (user journey → static structure → business rules → control
+detail)** and may not be reordered.
 
-### 10.3 ID 与 section 解耦
+### 10.3 Ids are decoupled from sections
 
-case ID 在 module 缩写空间内**单调续号**（见 §11 ID 连续性规则）；ID 与所在 section 无关。Section 1 的 E2E case 可能 ID 大于 Section 4 的 atomic case（取决于新增顺序）。IDs 是追溯键，section 是 narrative，两者职能不同。
+Case ids increase monotonically within the module abbreviation space (see §11 on id continuity); an id has
+nothing to do with its section. A Section 1 E2E case may carry a higher id than a Section 4 atomic case,
+depending on the order they were added. Ids are the traceability key, sections are the narrative.
 
-### 10.4 元文档（domain 层产物）
+### 10.4 Meta documents (domain-level artifacts)
 
-每个 `tests/qa/functional/<domain>/` 根目录必须有：
+Every `tests/qa/functional/<domain>/` root must hold:
 
-- `00-scope-and-traceability.md`：范围与传统追踪（已存在）
-- `00-main-flows.md`：Step 1 产物，PRD 主流程清单（schema 见 [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §3）
-- `00-prd-coverage.md`：Step 4 产物，PRD 逐句追溯矩阵（schema 见 [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §4）
+- `00-scope-and-traceability.md`: scope and traceability (already present)
+- `00-main-flows.md`: Step 1 output, the PRD main-flow list (schema in [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §3)
+- `00-prd-coverage.md`: Step 4 output, the sentence-by-sentence PRD traceability matrix (schema in [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §4)
 
-`qa-design-review` 通过条件含"这两份元文档存在且无 `gap` 未登记"——缺失或不完整 → `Revise`。
+`qa-design-review` passes only when "both meta documents exist and hold no unregistered `gap`" — missing or
+incomplete → `Revise`.
 
-## 11. 必须遵守的表格格式
+## 11. Mandatory table format
 
-功能测试用例**必须**使用以下 10 列 Markdown 表格，列名和列序不得更改：
+Functional cases **must** use this 10-column markdown table; names and order may not change:
 
-| 用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+| Case ID | Clause / obligation | Scenario | Module | Title | Priority | Preconditions | Steps | Expected result | Execution owner |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-### 11.1 必填列（缺失任一则文档不合格）
+The engine detects case rows by the `| TC-` prefix and reads cells by position, and it accepts the Chinese
+column names (`用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属`)
+position for position, so either header set works. Only the position matters — never reorder the columns.
 
-| 列 | 格式要求 |
+### 11.1 Mandatory columns (any missing makes the document invalid)
+
+| Column | Format |
 | --- | --- |
-| 用例ID | `TC-{模块缩写}-{序号}`，序号三位补零，如 `TC-OL-001` |
-| 标题 | 非空，一句话描述可观察行为 |
-| 建议执行归属 | 只能为 `Playwright` / `HTTPRunner` / `Playwright + HTTPRunner` / `Manual` |
+| Case ID | `TC-{MODULE}-{NNN}`, zero-padded to three digits, e.g. `TC-OL-001` |
+| Title | non-empty, one sentence describing observable behavior |
+| Execution owner | one of `Playwright` / `HTTPRunner` / `Pytest` / `Playwright + HTTPRunner` / `Playwright + Pytest` / `Manual` |
 
-### 11.2 机器可检查的合规规则
+### 11.2 Machine-checkable compliance rules
 
-1. 每行必须恰好 10 列（含分隔符 `|`）
-2. `用例ID` 全文档内唯一，不得重复
-3. `场景类型` 只能为 `正向流程` / `逆向流程` / `边界场景` / `业务错误`
-4. `优先级` 只能为 `P0` / `P1` / `P2` / `P3`
-5. `建议执行归属` 只能为上述 4 个合法值
-6. 不得使用简化表格（如 6 列、省略前置条件/步骤的简写格式）
+1. every row has exactly 10 cells
+2. `Case ID` is unique within the document
+3. `Scenario` is one of `happy path` / `negative path` / `boundary` / `business error` (the Chinese values `正向流程` / `逆向流程` / `边界场景` / `业务错误` are accepted as aliases)
+4. `Priority` is one of `P0` / `P1` / `P2` / `P3`
+5. `Execution owner` is one of the legal values above
+6. a simplified table (6 columns, preconditions or steps omitted) is not allowed
 
-不符合上述格式的文档，qa-design-review 应直接退回 `Revise`。
+A document that violates this format is sent straight back to `Revise` by qa-design-review.
 
-## 12. 优先参考
+## 12. Preferred references
 
 - `references/checklists/functional-checklist.md`
-- 当前 feature 的 PRD、设计说明、前端设计或相关改动文件
+- this feature's PRD, design notes, frontend design or related change files
 
-## 13. 输出
+## 13. Output
 
-生成时使用：
+When generating, use:
 
 - `../../assets/functional-case-template.md`
 
-## 14. 定稿前检查清单
+## 14. Pre-final checklist
 
-- 每条用例都能追溯到需求 / 规则 / 风险
-- 每条验收标准都被覆盖
-- 每条 PRD 边界情况都被覆盖
-- 正向 / 逆向 / 边界 / 业务错误四类场景都覆盖
-- 模块列统一使用 `1级模块 / 2级模块`
-- 预期结果没有模糊措辞
-- 步骤完整可执行
-- 高风险操作包含警告 / 确认 / 最终状态
+- every case traces to a requirement / rule / risk
+- every acceptance criterion is covered
+- every PRD boundary case is covered
+- happy path / negative path / boundary / business error are all covered
+- the module column uses `level-1 module / level-2 module`
+- the expected results carry no vague wording
+- the steps are complete and executable
+- high-risk operations include warning, confirmation and final state
