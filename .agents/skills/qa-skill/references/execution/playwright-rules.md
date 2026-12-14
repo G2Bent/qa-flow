@@ -1,67 +1,70 @@
-# Playwright 规则（编写 + 生成 + 执行）
+# Playwright rules (writing, generation, execution)
 
-合并自旧 `playwright-conventions.md` + `playwright-generation.md`，作为 Playwright 自动化的唯一执行参考。断言强度规则（R0-R4 网络契约断言、weak-assertion 清单等）在 `../core/automation-common-standards.md` §3，本文件不复述。
+Merged from the former `playwright-conventions.md` and `playwright-generation.md`; the single execution
+reference for Playwright automation. Assertion-strength rules (R0–R4 network-contract assertions, the
+weak-assertion list) live in `../core/automation-common-standards.md` §3 and are not repeated here.
 
-## 1. 前置条件
+## 1. Prerequisites
 
-- `qa-execution-design` 已完成
-- `qa-execution-review` 已通过
-- Playwright 执行清单已经完成
-- 用户已经确认进入自动化整理
-- 若要执行，用户已明确确认执行
+- `qa-execution-design` is finished
+- `qa-execution-review` has passed
+- the Playwright checklist is complete
+- the user has confirmed entering automation
+- for an actual run, the user has explicitly confirmed execution
 
-## 2. 选择器
+## 2. Selectors
 
-- 优先使用语义化选择器（`getByRole` / `getByText` / `getByLabel`）
-- 避免依赖脆弱的纯样式 class
-- 只有在页面没有更稳定锚点时，才退回到结构选择器
+- prefer semantic selectors (`getByRole` / `getByText` / `getByLabel`)
+- avoid depending on brittle styling-only classes
+- fall back to structural selectors only when the page offers no steadier anchor
 
-## 3. 断言
+## 3. Assertions
 
-- 断言面向用户可观察结果
-- 主流程至少覆盖：页面可达、关键操作、结果落地
-- 视觉或布局缺陷需要用边界、位置或可见性断言兜底
-- 数据交互型场景按 `automation-common-standards.md` §3.2 执行 R0-R4 网络契约断言
+- assert user-observable results
+- a main flow covers at least: the page is reachable, the key action, the result landing
+- visual or layout defects need boundary, position or visibility assertions as a backstop
+- data-interaction scenarios follow the R0–R4 network-contract assertions in `automation-common-standards.md` §3.2
 
-## 4. 脚本命名与文件粒度
+## 4. Naming and file granularity
 
-- 文件名表达业务意图，不写 `test1`
-- 一个 spec 文件覆盖同一子模块的一组强相关场景
-- **一个 functional case 对应一个独立 `test(...)`**，不允许多 case 共享同一 `test_title`
-- 场景名应可直接映射到 QA 用例或风险点
-- `test_title` 必须显式包含 `case_id`，能唯一追溯
-- 文件按子模块组织，例如：
+- file names express business intent, never `test1`
+- one spec file covers a group of strongly related scenarios of the same sub-module
+- **one functional case maps to one independent `test(...)`**; several cases may not share one `test_title`
+- scenario names should map straight onto a QA case or risk point
+- `test_title` must contain the `case_id` explicitly so it traces uniquely
+- files are organized by sub-module, e.g.:
   - `order-list-search.spec.ts`
   - `order-list-filter.spec.ts`
   - `order-list-delete.spec.ts`
   - `order-detail-timeline.spec.ts`
 
-推荐示例：
+Recommended example:
 
-- 文件：`order-list-search.spec.ts`
-- 测试名：`TC-OSR-002 search by order no returns exact match`
+- file: `order-list-search.spec.ts`
+- test name: `TC-OSR-002 search by order no returns exact match`
 
-## 5. 数据来源
+## 5. Data sources
 
-- `specs/live/`：使用 **catalog 真实数据**，**禁止** `page.route()`
-- `specs/boundary/`：使用 `page.route()` mock，仅用于 401 / null / empty 等真实 API 无法触发的边界场景
+- `specs/live/`: uses **real catalog data**; `page.route()` is **forbidden**
+- `specs/boundary/`: `page.route()` mocks, only for 401 / null / empty boundaries a real API cannot trigger
 
-Live spec 数据接入规则：
+Live spec data rules:
 
-- catalog source of truth：`tests/qa/test-data/seeds/catalog.json`
-- 通过 typed loader 取值：`tests/e2e/seeds/loader.ts` 的 `seed(<key>)`，`key` 必须在 catalog 里有对应条目
-- **断言值直接引用 catalog 字段**（`title` / `likeCount` / `commentCount` 等），不从接口实时拉取后再断言
-- 禁止硬编码订单号或 ID
-- Seed 缺失时使用 `test.skip()`，不使用 `test.fail()`
-- 真实环境只用于 `seeds/discover.ts` 验证 catalog 仍可复现（drift detect）
+- catalog source of truth: `tests/qa/test-data/seeds/catalog.json`
+- take values through the typed loader: `seed(<key>)` from `tests/e2e/seeds/loader.ts`, where the key must exist in the catalog
+- **assertion values reference catalog fields directly** (`title` / `likeCount` / `commentCount` ...), never pulled from a live API just before asserting
+- hard-coding order numbers or ids is forbidden
+- when a seed is missing use `test.skip()`, not `test.fail()`
+- the real environment serves only `seeds/discover.ts`, to verify the catalog is still reproducible (drift detection)
 
-完整 catalog 规则后续收口到 `catalog-management.md`（P2 新增）。
+The full catalog rules live in `catalog-management.md`.
 
-## 6. test.skip 作用域规则
+## 6. `test.skip` scope rule
 
-`test.skip()` **只允许**在 `test()` 回调函数内部调用。
+`test.skip()` may be called **only inside a `test()` callback**.
 
-**禁止**在 `test.describe()` 块的顶层调用 `test.skip()`，因为 Playwright 会把它当成 describe 级别的 skip，导致整个 suite 中所有测试被跳过——包括不依赖该条件的测试。
+Calling `test.skip()` at the top level of a `test.describe()` block is **forbidden**, because Playwright treats
+it as a describe-level skip and skips every test in the suite — including tests that do not depend on that condition.
 
 ```typescript
 // WRONG — skips ALL tests in the describe block
@@ -70,7 +73,7 @@ test.describe('order list', () => {
   test('unrelated test', async ({ page }) => { ... })  // also skipped!
 })
 
-// CORRECT — only skips the specific test
+// CORRECT — skips only that specific test
 test.describe('order list', () => {
   test('returns badge appears', async ({ page }) => {
     test.skip(!hasSeed('withReturns'), 'no returns seed')
@@ -80,29 +83,29 @@ test.describe('order list', () => {
 })
 ```
 
-这个规则是硬性要求，code review 必须检查。
+This rule is hard; code review must check it.
 
-## 7. 编写要求
+## 7. Writing requirements
 
-- Playwright 场景默认使用 `async ({ page, request })`，不要只拿 `page`
-- 对需要唯一测试数据的场景，优先通过 `request` 做 API 造数；常规断言应优先用 catalog 已有 seed
-- cleanup 默认放在 `try / finally` 中，确保失败也能执行
-- 页面断言之外，可补一层接口辅助断言，校验关键字段与页面展示一致
-- 如果无法自动 cleanup，必须在执行设计或 QA Gate 中明确记录风险和残留影响
-- 页面型功能测试用例默认进入 Playwright；若某条未进入，应先在执行设计阶段说明原因，而不是在脚本阶段临时跳过
+- Playwright scenarios default to `async ({ page, request })`; do not take only `page`
+- for scenarios needing unique data, prefer API seeding through `request`; routine assertions should prefer existing catalog seeds
+- cleanup belongs in `try / finally` by default, so it runs even on failure
+- beyond page assertions, add one layer of API-assisted assertions checking that key fields agree with the page
+- when cleanup cannot be automated, the execution design or the QA Gate must record the risk and the residue it leaves
+- page-type functional cases enter Playwright by default; when one does not, the reason is stated at execution design, not quietly skipped at the scripting stage
 
-## 8. 工作顺序
+## 8. Working order
 
-1. 按子模块拆分 Playwright 文件范围
-2. 把每条 `Playwright` / `Playwright + HTTPRunner` case 映射成独立 `test(...)`
-3. 确认本次脚本会进入哪些 `quick / full / release` profile tags
-4. 判断 live / boundary 分类：正常流进 `specs/live/`（使用 catalog typed loader），边界进 `specs/boundary/`（允许 mock）
-5. 生成脚本草案；默认采用 `API setup -> UI act -> UI/API assert -> API cleanup`
-6. 若用户确认执行，再运行 Playwright
-7. 记录结果并传入 QA 执行结果汇总，不在本参考中直接给发布判断
+1. split the Playwright file scope by sub-module
+2. map every `Playwright` / `Playwright + HTTPRunner` case onto its own `test(...)`
+3. decide which `quick / full / release` profile tags this script belongs to
+4. classify live versus boundary: normal flows into `specs/live/` (catalog typed loader), boundaries into `specs/boundary/` (mocks allowed)
+5. draft the script; the default shape is `API setup -> UI act -> UI/API assert -> API cleanup`
+6. run Playwright only after the user confirms execution
+7. record the results and feed them into the execution summary; this reference never issues a release verdict
 
-## 9. 输出
+## 9. Output
 
-生成脚本时使用：
+When generating scripts use:
 
 - `../../assets/playwright-template.md`

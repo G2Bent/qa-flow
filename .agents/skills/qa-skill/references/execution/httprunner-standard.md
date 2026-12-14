@@ -1,24 +1,26 @@
-# HTTPRunner 规范
+# HTTPRunner standard
 
-当 QA 判断需要为接口、聚合逻辑、报表接口或数据正确性问题补自动化时，默认优先使用 HTTPRunner。
+When QA decides an interface, aggregation logic, report endpoint or data-correctness problem needs automation,
+HTTPRunner is the default choice.
 
-## 总控优先级
+## Control priority
 
-本文件只定义 HTTPRunner 的编写与执行模式，不覆盖 `qa-skill` 总控门禁。
+This file defines only how HTTPRunner is written and executed; it never overrides the `qa-skill` gates.
 
-始终遵守：
+Always:
 
-- 先输出 `QA Gate`
-- 先完成 Preflight 和 review gate
-- 先生成接口测试用例并完成用户 review
-- 未经用户确认，不进入实际执行
-- 有 blocker、失败项或关键缺口时，不给出“可以发布”
-- 每次执行前重新读取当前仓库最新的 HTTPRunner 规范和模板，不复用旧假设
-- Profile 定义见 `qa-skill/SKILL.md`
+- output the `QA Gate` first
+- complete the Preflight and review gates first
+- design the API cases and get user review first
+- never enter an actual execution without user confirmation
+- never claim "ready to release" while blockers, failures or key gaps exist
+- re-read the current repository's HTTPRunner standard and templates before every run; never reuse stale assumptions
+- profile definitions live in `qa-skill/SKILL.md`
 
-## 目录结构
+## Directory structure
 
-新建或重构时，按业务 + 子模块组织，**与 Playwright spec / functional markdown 保持同粒度同命名**：
+When creating or restructuring, organize by business plus sub-module, and **keep the same granularity and
+naming as the Playwright spec and the functional markdown**:
 
 ```text
 tests/
@@ -27,7 +29,7 @@ tests/
       <business_name>-<sub_module>.yaml
 ```
 
-例：
+Example:
 
 ```text
 tests/integration/my-feature/
@@ -44,100 +46,106 @@ tests/integration/my-feature/
   order-list-filter.yaml
 ```
 
-### 同粒度同命名规则
+### Same granularity, same naming
 
 | Functional markdown | Playwright spec | HTTPRunner YAML |
 | --- | --- | --- |
 | `tests/qa/functional/<domain>/<area>/<NN>-<sub_module>.md` | `tests/e2e/specs/live/<area>-<sub_module>.spec.ts` | `tests/integration/<domain>/<area>-<sub_module>.yaml` |
 
-例：`note-detail/10-comment-card.md` ↔ `note-detail-comment.spec.ts` ↔ `note-detail-comment.yaml`。
+Example: `note-detail/10-comment-card.md` ↔ `note-detail-comment.spec.ts` ↔ `note-detail-comment.yaml`.
 
-### 反模式（禁止）
+### Anti-patterns (forbidden)
 
-- ❌ 一个 YAML 跨多个子模块（例如 `order-detail.yaml` 同时塞 OV / TL / SC / RT 24 步）：失败定位差、3-way alignment 无法对齐、PR review 噪声大
-- ❌ 一个子模块多个 YAML（例如 `comment-1.yaml` / `comment-2.yaml`）：人为切分破坏 case 对应关系
-- ❌ YAML 名与对应 Playwright spec 名不一致（例如 yaml=`comments.yaml` 而 spec=`note-detail-comment.spec.ts`）
+- ❌ one YAML spanning several sub-modules (e.g. `order-detail.yaml` holding 24 steps of OV / TL / SC / RT): failures locate badly, three-way alignment cannot line up, PR review gets noisy
+- ❌ several YAMLs for one sub-module (e.g. `comment-1.yaml` / `comment-2.yaml`): artificial splitting breaks the case mapping
+- ❌ a YAML name that disagrees with its Playwright spec (yaml=`comments.yaml` while the spec is `note-detail-comment.spec.ts`)
 
-### 重复 `config.variables` 的处理
+### Handling repeated `config.variables`
 
-每个 YAML 顶部 `config.variables` 的 seed_* 声明会重复多次（HTTPRunner 没有 import 机制）。**接受这点重复**，换文件粒度对齐。所有 YAML 内的 seed key 必须与 catalog `tests/qa/test-data/seeds/catalog.json` 保持一致；catalog 改 ID 时所有 YAML 同步更新（grep 即可定位）。
+The `seed_*` declarations at the top of every YAML repeat (HTTPRunner has no import mechanism). **Accept that
+repetition** in exchange for file-granularity alignment. Every seed key in a YAML must agree with
+`tests/qa/test-data/seeds/catalog.json`; when the catalog changes an id, every YAML is updated with it (a grep
+finds them all).
 
-### 历史目录布局兼容
+### Compatibility with historical layouts
 
-如果仓库已有稳定且被团队接受的旧 HTTPRunner 目录布局（早于本规则），引入新功能时仍按本规则建新文件，不强制把旧文件全部重排——除非用户显式要求重构。
+When the repository already has a stable, accepted older HTTPRunner layout (predating this rule), new features
+still follow this rule for new files; there is no obligation to reorder every old file — unless the user
+explicitly asks for that refactor.
 
-## 编写原则
+## Writing principles
 
-- 一个 testcase 覆盖一个主场景
-- 一个用户旅程对应一个 YAML 文件
-- contract、business-rule、boundary、defect-regression 分开组织
-- 默认使用链路型结构：`Setup -> Action -> Assert -> Cleanup`
-- `config` 和 `teststeps` 是唯一可执行骨架
-- 文件级和步骤级长说明统一写在 YAML 注释中
-- `extract` 和响应断言统一使用 JMESPath
-- 数组下标统一使用 `[0]`，不要写 `.0`
-- 不要只断言“字段存在”；必须断言本次需求关键规则
-- 如果这条用例会创建、同步、筛选、删除对象，就必须把这些阶段放进同一个 YAML
-- 测试结束后的 cleanup 默认必填；若无法自动 cleanup，必须在 QA Gate 里明确标记风险
-- 优先使用 HTTPRunner 内建函数和断言，不要先发明自定义插件
+- one testcase covers one main scenario
+- one user journey maps to one YAML file
+- contract, business-rule, boundary and defect-regression stay separately organized
+- the default structure is a chain: `Setup -> Action -> Assert -> Cleanup`
+- `config` and `teststeps` are the only executable skeleton
+- file-level and step-level long explanations live in YAML comments
+- `extract` and response assertions both use JMESPath
+- array indexes always use `[0]`, never `.0`
+- never assert only that "the field exists"; assert the key rule of this requirement
+- when the case creates, syncs, filters or deletes objects, those stages belong in the same YAML
+- cleanup after the test is mandatory by default; when it cannot be automated, the QA Gate must flag the risk
+- prefer HTTPRunner built-ins and validators over inventing a custom plugin
 
-## YAML 注释块规则
+## YAML comment block rules
 
-每个 YAML 文件顶部都必须包含文件级注释块：
+Every YAML file starts with a file-level comment block:
 
 - `Summary`
 - `Description`
 - `User Flow`
 - `Data Lifecycle`
 
-每个测试步骤前都必须包含步骤级注释块：
+Every test step is preceded by a step-level comment block:
 
 - `Step Summary`
 - `Step Description`
 
-注释应足够精确，使评审人无需先看请求体细节，也能理解业务意图。
+The comments must be precise enough that a reviewer understands the business intent without reading the request body first.
 
-## 生成规则
+## Generation rules
 
-新建流程文件时，从 `../../assets/httprunner-template.yml` 作为起始模板。
+For a new flow file, start from `../../assets/httprunner-template.yml`.
 
-修改已有用例时：
+When modifying an existing case:
 
-- 先检查当前 YAML
-- 先确认当前仓库最新规范是否仍允许复用现有目录布局
-- 除非用户要求更大范围重构，否则保留业务边界、文件名和路由覆盖范围
-- 如果 YAML 已可执行，只是缺少说明性注释，则先补注释，不改逻辑
-- 如果 YAML 可执行，但流程范围不对，优先用最小改动使其符合业务流程
+- inspect the current YAML first
+- confirm the repository's current standard still allows reusing the existing layout
+- keep the business boundaries, file names and route coverage unless the user asks for a wider refactor
+- when the YAML is executable and only lacks explanatory comments, add the comments first and change no logic
+- when the YAML is executable but its flow scope is wrong, prefer the smallest change that matches the business flow
 
-## 参考资料
+## References
 
-写 YAML 时优先参考：
+When writing YAML, prefer:
 
 - `../../api_references/httprunner-baseline.md`
 - `../../api_references/builtin-functions.md`
 - `../../api_references/builtin-validators.md`
 - `../../api_references/jmespath-syntax.md`
 
-## 执行顺序
+## Execution order
 
-1. 先输出接口自动化设计，交给用户 review
-2. 默认把造数、动作、全量校验和 cleanup 写进同一个流程文件
-3. 用户确认后，再整理 testcase 或对应模板
-4. 用户明确确认执行后，再运行 `hrp pytest`
-5. 如果接口改动影响用户可见结果，再继续执行 E2E / 页面验证
+1. output the API automation design for user review
+2. by default write seeding, actions, full validation and cleanup into one flow file
+3. after user confirmation, assemble the testcase and templates
+4. after explicit user confirmation, run `hrp pytest`
+5. when an API change affects user-visible results, follow with the E2E / page verification
 
-## hrp Go 版已知差异
+## Known differences in the Go build of hrp
 
-本 kit 按 Go 版 HTTPRunner（`hrp` 二进制）约定编写，它与 Python 版行为有以下差异（若你的团队用自建 fork，以实际版本为准）：
+This kit is written for the Go HTTPRunner (`hrp` binary), whose behavior differs from the Python edition as
+follows (with your own fork, defer to the actual build):
 
-### 1. JMESPath `|length` 不可用
+### 1. JMESPath `|length` is unavailable
 
-Go 版 hrp 不支持 JMESPath 管道语法 `body.data.orders|length`，会返回 `null`。
+The Go hrp does not support the JMESPath pipe `body.data.orders|length`; it returns `null`.
 
-必须使用 hrp 内建的 length 类断言：
+Use the built-in length validators:
 
 ```yaml
-# WRONG — 返回 null，断言失败
+# WRONG — returns null, the assertion fails
 - gt: ["body.data.orders.orders|length", 0]
 
 # CORRECT
@@ -145,28 +153,30 @@ Go 版 hrp 不支持 JMESPath 管道语法 `body.data.orders|length`，会返回
 - length_equals: ["body.data.orders.orders", 5]
 ```
 
-### 2. `type_match` 对 JSON number 返回 `int64`
+### 2. `type_match` returns `int64` for JSON numbers
 
-Go 反序列化 JSON number 为 `int64`，不是 `int`。`type_match` 断言对 `"int"` 会失败。
+Go deserializes a JSON number as `int64`, not `int`, so `type_match` against `"int"` fails.
 
-不要用 `type_match` 校验整数字段，改用值范围断言：
+Do not use `type_match` on integer fields; use a value-range assertion instead:
 
 ```yaml
-# WRONG — int64 ≠ int，断言失败
+# WRONG — int64 ≠ int, the assertion fails
 - type_match: ["body.data.count", "int"]
 
 # CORRECT
 - greater_or_equals: ["body.data.count", 0]
 ```
 
-### 3. GraphQL `variables` 对象的键会被 hrp 变量替换
+### 3. GraphQL `variables` keys are subject to hrp variable substitution
 
-hrp 会扫描 YAML 中所有 `$key` 形式的字符串并尝试变量替换。GraphQL 请求中 `variables` 对象的键名（如 `page`、`limit`）会被误认为 hrp 变量引用，导致 `variable not found` 错误。
+hrp scans every `$key`-shaped string in the YAML and tries to substitute a variable. The key names inside a
+GraphQL `variables` object (`page`, `limit`) are mistaken for hrp variable references, producing
+`variable not found`.
 
-必须把 GraphQL 变量值内联到 query 字符串中，不使用 `variables` 对象：
+Inline the GraphQL values into the query string instead of using a `variables` object:
 
 ```yaml
-# WRONG — hrp 会尝试解析 $page 和 $limit 为 hrp 变量
+# WRONG — hrp tries to resolve $page and $limit as hrp variables
 json:
   query: |
     query ($page: Int, $limit: Int) {
@@ -176,7 +186,7 @@ json:
     page: 1
     limit: 20
 
-# CORRECT — 值直接内联到 query
+# CORRECT — values inlined into the query
 json:
   query: |
     {
@@ -184,7 +194,7 @@ json:
     }
 ```
 
-对需要动态值的场景，使用 `${ENV(var)}` 内联：
+For dynamic values, inline them with `${ENV(var)}`:
 
 ```yaml
 json:
@@ -194,18 +204,20 @@ json:
     }
 ```
 
-## 运行方式
+## How to run
 
-仅在 execution gate 放行后运行。使用 Go 版 `hrp` 二进制时，**入口统一为 `hrp pytest`**：
+Run only after the execution gate opens. With the Go `hrp` binary, **the entry point is always `hrp pytest`**:
 
-- 运行单个测试文件：`hrp pytest path/to/testcase.yaml`
-- 运行目录下所有测试：`hrp pytest path/to/directory`
-- 同时运行多个文件：`cd <dir> && hrp pytest a.yaml b.yaml`
+- one file: `hrp pytest path/to/testcase.yaml`
+- all tests in a directory: `hrp pytest path/to/directory`
+- several files: `cd <dir> && hrp pytest a.yaml b.yaml`
 
-> 历史文档曾使用 `hrp run`，已统一替换为 `hrp pytest`。`hrp run` 在当前 fork 下对 validator 解析行为不同，会让 catalog-driven `equals` 断言以非预期方式通过或失败，**不再使用**。
+> Older docs used `hrp run`, which has been replaced everywhere. Under the current fork `hrp run` parses
+> validators differently, letting catalog-driven `equals` assertions pass or fail unexpectedly; it is **no
+> longer used**.
 
-## 输出
+## Output
 
-使用：
+Use:
 
 - `../../assets/httprunner-template.yml`
