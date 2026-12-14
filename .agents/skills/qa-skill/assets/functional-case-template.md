@@ -1,85 +1,87 @@
-## 基线文档
+## Baseline documents
 
-- 文档路径：
-- 当前覆盖范围：
+- Document path:
+- Current coverage:
 
-## 输入资料
+## Inputs
 
-- PRD：
-- 设计稿 / 设计文档：
-- 历史知识库：
-- 差异分析结果（如有）：
+- PRD:
+- Design references / design doc:
+- Historical knowledge base:
+- Gap analysis result (if any):
 
-## 测试范围
+## Test scope
 
-- 需求或 Bug 背景：
-- 影响范围：
-- 关键风险：
+- Requirement or bug background:
+- Blast radius:
+- Key risks:
 
-## Review 结论
+## Review outcome
 
-- `Keep`：
-- `Update`：
-- `Add`：
+- `Keep`:
+- `Update`:
+- `Add`:
 
-## 追踪矩阵
+## Traceability matrix
 
-| 需求/规则 | 测试点 | 优先级 |
+| Requirement / rule | Test point | Priority |
 | --- | --- | --- |
 
-## 测试假设
+## Test assumptions
 
-- 仅在 PRD、设计稿、知识库或现有文档未明确时填写：
+- Only when the PRD, design references, knowledge base or existing docs leave it open:
 
-## 功能测试用例
+## Functional test cases
 
-| 用例ID | 对应用户故事 | 场景类型 | 标题 | 优先级 | 模块 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+| Case ID | Clause / obligation | Scenario | Title | Priority | Module | Preconditions | Steps | Expected result | Execution owner |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-填写要求：
+Writing rules:
 
-- `用例ID`：必须唯一
-- `对应用户故事`：填写 `US-xx` 或规则编号；无正式用户故事时写需求来源
-- `场景类型`：只能填写 `正向流程 / 逆向流程 / 边界场景 / 业务错误`
-- `标题`：用一句话描述用户可观察行为或缺陷校验点
-- `优先级`：至少使用 `P0 / P1 / P2`
-- `模块`：必须使用 `<1级模块> / <2级模块>`
-- `前置条件`：写清数据、环境、角色、筛选条件
-- `步骤`：按顺序写，必要时在同一单元格中使用 `1. 2. 3.`
-- `预期结果`：写清页面、数据或业务规则的可观察结果；对于查询、搜索、筛选、详情、列表、报表类需求，优先写业务逻辑结果和关键字段，例如 `id`、`title`、状态、`likeCount`、`commentCount` 等，不要只写“页面正常显示”或“结果列表出现”
-- `建议执行归属`：只能填写以下之一：
+- `Case ID`: unique
+- `Clause / obligation`: a `US-xx` id or a rule id; when no user story exists, name the requirement source
+- `Scenario`: only `happy path / negative path / boundary / business error`
+- `Title`: one sentence describing a user-observable behavior or the defect being checked
+- `Priority`: `P0 / P1 / P2` at minimum
+- `Module`: `<level-1 module> / <level-2 module>`
+- `Preconditions`: data, environment, role, filter state
+- `Steps`: in order; use `1. 2. 3.` inside one cell when needed
+- `Expected result`: the observable page, data or business outcome. For query, search, filter, detail, list and report requirements, prefer business outcomes and key fields such as `id`, `title`, status, `likeCount`, `commentCount`; never settle for "the page renders" or "a list appears"
+- `Execution owner`: one of
   - `Playwright`
   - `HTTPRunner`
+  - `Pytest`
   - `Playwright + HTTPRunner`
+  - `Playwright + Pytest`
   - `Manual`
-- 这里的“建议执行归属”仅用于开发前测试设计，不等同于最终自动化映射
+- This owner is a pre-development design hint; it is not the final automation mapping
 
-## 控件与字段补充提醒
+## Control and field reminders
 
-- Tabs / Views：
-  - 默认选中项
-  - 切换后的结果集
-  - 切换后页码、筛选、搜索、排序是否重置
-- 按钮 / CTA：
-  - 点击、取消、重复点击、loading、禁用、文案变化
-- 选择器 / 勾选控件：
-  - 单选、反选、全选、取消全选、清空、重置
-- 接口字段驱动展示：
-  - 正常值、空值、`null`、缺字段、空数组、回退文案
+- Tabs / views:
+  - default selection
+  - result set after switching
+  - whether page, filters, search and sort reset after switching
+- Buttons / CTA:
+  - click, cancel, double click, loading, disabled, copy change
+- Selectors / checkboxes:
+  - single select, invert, select all, clear all, reset
+- Fields that drive the display:
+  - normal value, empty value, `null`, missing field, empty array, fallback copy
 
-## 风险与覆盖缺口
-
--
-
-## 不覆盖项
+## Risks and coverage gaps
 
 -
 
-## 维护建议
+## Not covered
 
-- 继续在原文档维护 / 重组 / 新建：
-- 原因：
+-
 
-## 待用户 review 的确认点
+## Maintenance note
+
+- Keep in the same document / restructure / start a new one:
+- Why:
+
+## Points for the requester to confirm
 
 -

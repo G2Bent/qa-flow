@@ -1,45 +1,45 @@
-## Playwright 执行设计范围
+## Playwright execution-design scope
 
-- 关联功能测试用例：
-- 页面 / 模块：
-- 目标用户路径：
-- 关键风险：
-- Default execution profile：`full`
+- Related functional cases:
+- Pages / modules:
+- Target user path:
+- Key risks:
+- Default execution profile: `full`
 
-## 数据准备方式
+## Test data setup
 
-- API 造数 / 固定夹具 / 无需造数
+- API seeding / fixed fixture / no seeding needed
 
-## 清理方式
+## Cleanup
 
-- API cleanup / 后台清理 / 无需清理
+- API cleanup / backend cleanup / no cleanup needed
 
-## 辅助接口校验
+## Supporting API assertions
 
-- 是否需要：
-- 需要校验哪些关键字段：
+- Needed:
+- Which key fields to assert:
 
-## Playwright 执行清单
+## Playwright execution checklist
 
-| 场景 ID | 来源功能测试用例 | 页面 / 模块 | 场景描述 | 数据准备 | 页面断言 | 接口辅助校验 | 清理方式 | 自动化价值 | profile_tags |
+| Scenario ID | Source functional case | Page / module | Scenario | Data setup | Page assertions | Supporting API assertions | Cleanup | Why automate | profile_tags |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-填写要求：
+Writing rules:
 
-- `来源功能测试用例`：必须引用已 review 的功能测试用例 ID
-- `页面 / 模块`：写清页面入口或模块范围
-- `场景描述`：描述用户路径，不要只写控件名称
-- `页面断言`：写清页面可见结果、交互结果或状态变化
-- `接口辅助校验`：仅在关键字段决定需求是否成立时填写
-- `自动化价值`：说明为什么值得进入 Playwright
-- `profile_tags`：填写 `quick / full / release` 的组合，默认所有完成级自动化都必须进入 `full`
+- `Source functional case`: must reference a reviewed functional case id
+- `Page / module`: the page entry point or module scope
+- `Scenario`: describe the user path, not a control name
+- `Page assertions`: the visible outcome, interaction result or state change
+- `Supporting API assertions`: only when a key field decides whether the requirement holds
+- `Why automate`: why this deserves a Playwright case
+- `profile_tags`: a combination of `quick / full / release`; every completion-grade automation must include `full`
 
-## 不进入 Playwright 的场景及原因
+## Scenarios that stay out of Playwright, and why
 
 -
 
-## Profile 说明
+## Profiles
 
-- `quick`：显式 opt-in 的快速反馈
-- `full`：默认完成级执行
-- `release`：`full` 基础上增加发布前人工检查
+- `quick`: explicit opt-in fast feedback
+- `full`: the default completion-grade run
+- `release`: `full` plus manual checks before shipping

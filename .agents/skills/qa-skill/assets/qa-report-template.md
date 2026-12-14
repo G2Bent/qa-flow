@@ -1,65 +1,65 @@
-## 测试范围
+## Test scope
 
-- Feature：
-- Input artifacts：
-- Tested scope：
-- Skipped scope：
+- Feature:
+- Input artifacts:
+- Tested scope:
+- Skipped scope:
 
-## 执行 Profile
+## Execution profile
 
-- Requested profile：
-- Effective profile：
-- Default profile：`full`
-- If not full reason：
+- Requested profile:
+- Effective profile:
+- Default profile: `full`
+- Reason when not full:
 
-## 覆盖摘要
+## Coverage summary
 
-- Total functional cases：
-- Automated cases：
-- Manual cases：
-- Blocked cases：
-- Total key fields：
-- Covered key fields：
+- Total functional cases:
+- Automated cases:
+- Manual cases:
+- Blocked cases:
+- Total key fields:
+- Covered key fields:
 
-## 映射漂移
+## Mapping drift
 
-- 状态：`aligned / over-automated / under-automated`
-- functional cases (Playwright)：N 条 → specs：M 个 test
-- functional cases (HTTPRunner)：N 条 → integration：M 个 step
-- 差异说明：
+- Status: `aligned / over-automated / under-automated`
+- functional cases (Playwright): N cases → specs: M tests
+- functional cases (HTTPRunner): N cases → integration: M steps
+- Notes:
 
-## 测试执行结果
+## Test results
 
-- Playwright：
-- HTTPRunner：
-- Manual：
-- Waivers / blocker acceptance：
+- Playwright:
+- HTTPRunner:
+- Manual:
+- Waivers / blocker acceptance:
 
-## 上游风险汇总
+## Upstream risk summary
 
-| 风险来源 | 风险描述 | 当前状态 |
+| Source | Risk | Current state |
 | --- | --- | --- |
-| qa-design-review | | `已消解` / `仍存在` / `升级` |
-| qa-execution-review | | `已消解` / `仍存在` / `升级` |
+| qa-design-review | | `resolved` / `open` / `escalated` |
+| qa-execution-review | | `resolved` / `open` / `escalated` |
 
-## 本轮修复记录
+## Fix record for this round
 
-| 失败点 | 修复轮次 | 最终状态 | 说明 |
+| Failure | Fix round | Final state | Notes |
 | --- | --- | --- | --- |
 | | | `fixed` / `escalated` / `blocked` | |
 
-## 未覆盖项与跳过项
+## Uncovered and skipped items
 
-| 项目 | 原因类型 | 说明 | 风险 | 后续动作 |
+| Item | Reason type | Notes | Risk | Next action |
 | --- | --- | --- | --- | --- |
 | | `out_of_scope` / `blocked` / `skipped` / `manual_only` | | | |
 
-## 风险与阻塞项
+## Risks and blockers
 
 -
 
-## 发布结论
+## Release verdict
 
-- Release decision：`Pass / Conditional Pass / Fail`
-- Decision reason：
-- Acceptance conditions：
+- Release decision: `Pass / Conditional Pass / Fail`
+- Decision reason:
+- Acceptance conditions:

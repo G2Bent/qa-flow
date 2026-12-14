@@ -8,23 +8,23 @@ test.describe("<submodule>", () => {
 
     try {
       // Arrange: API setup
-      // 1. 创建唯一测试数据
-      // 2. 提取 noteId / queryKeyword 等关键标识
-      // 3. 必要时通过 request + poll 等待数据进入可查询状态
+      // 1. Create unique test data
+      // 2. Extract the key identifiers (noteId / queryKeyword ...)
+      // 3. If needed, poll through request until the data is queryable
 
-      // Act: 页面操作
-      // 1. 打开目标页面
-      // 2. 执行搜索 / 筛选 / 点击 / 提交
+      // Act: page interaction
+      // 1. Open the target page
+      // 2. Search / filter / click / submit
 
-      // Assert: 页面断言
+      // Assert: page assertion
       await expect(page.locator("<stable-selector>")).toBeVisible();
 
-      // Assert: API 辅助断言
-      // 通过 request 再查一次接口，确认页面结果和真实数据一致
+      // Assert: supporting API assertion
+      // Query the API again and confirm the page result matches real data
     } finally {
-      // Cleanup: API 删除测试数据
-      // 失败也必须执行 cleanup
-      // 删除后可选补一条接口断言，确认数据已不存在
+      // Cleanup: delete the test data through the API
+      // Cleanup runs even on failure
+      // Optionally assert through the API that the data is gone
     }
   });
 });
