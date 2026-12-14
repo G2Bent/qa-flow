@@ -1,135 +1,155 @@
-# behavior-model 建模指南
+# The behavior-model guide
 
-> 每个 feature 一份 `tests/qa/functional/<feature>/00-behavior-model.yaml`。
-> **它不是用例，是「该测什么」的机械来源。**
+> One `tests/qa/functional/<feature>/00-behavior-model.yaml` per feature.
+> **It is not a case set; it is the mechanical source of "what must be tested".**
 >
-> 由来：2026-08 demo-b 需求连续漏测（Specific→All 切换后其他 status 触发不了、
-> pending 阈值零覆盖、「至少选 1 项」无用例守护、后端 15 前端 10）。根因不是漏了一条用例，
-> 而是**覆盖度靠人声明、不可验证** → 缺口看不见 → 风险算不出来。
-> 补丁式 lint 规则永远追不上漏测：我猜到哪类就加哪条规则，没猜到的照样漏。
+> Origin: a requirement kept escaping coverage — switching a scope from Specific to All stopped triggering the
+> other statuses, a pending threshold had zero coverage, "select at least one" had no case guarding it, and the
+> backend accepted 15 while the frontend stopped at 10. The root cause was not one missing case, it was that
+> **coverage was asserted by a human and could not be verified** — so gaps were invisible and risk was
+> unquantifiable. Patch-style lint rules can never catch up: whatever class I guess becomes a rule, and whatever I
+> fail to guess still slips through.
 
-## 工作流位置
+## Where it sits in the flow
 
 ```
 gap-analysis → behavior-model → case-design → case-review-design → …
                     ↑                ↑
-              建模（本文档）      门禁：uncovered > 0 不放行
+              modeling (this doc)   gate: uncovered > 0 does not pass
 ```
 
-开始：
+Getting started:
 
 ```bash
-python3 scripts/derive-obligations.py <feature> --init   # 生成脚手架
-python3 scripts/derive-obligations.py <feature>          # 看派生出多少 obligation
+python3 scripts/derive-obligations.py <feature> --init   # emit the scaffold
+python3 scripts/derive-obligations.py <feature>          # see how many obligations were derived
 ```
 
-## 从需求里抽什么（7 类要素）
+## What to extract from a requirement (7 element classes)
 
-读 PRD / 设计稿时，**只找下面 7 类东西**，不要想用例：
+While reading a PRD or design, **look only for these 7 classes; do not think about cases yet**:
 
-| # | 要素 | 识别信号 | 自动派生 |
+| # | Element | Signal in the text | Derived automatically |
 | --- | --- | --- | --- |
-| 1 | `exclusive_enum` | 单选 / radio 组 / 互斥档位 / 模式切换 | N 个静态态 + **转换边** |
-| 2 | `toggle` | 开关 / checkbox / 启用禁用 | on / off / persist |
-| 3 | `number_input` | 数值输入框 / 阈值 / 时长 / 次数 | 边界 / 越界 / 非数字 / 空值 |
-| 4 | `capacity` | 「最多 N 个」/ 上限 / 配额 | 至上限 / 超限前端拦 / **超限后端拒** |
-| 5 | `events` | 会触发通知/推送/回调的业务事件 | 订阅→收到 / **未订阅→收不到** |
-| 6 | `effect_chains` | 配置改完谁来消费、中间有没有缓存 | **真生效** / 缓存失效 / 每个消费方读到新值 |
-| 7 | `invariants` | 「必须」「至少」「不得」「上限」这类硬约束 | 每条 1 条 obligation |
+| 1 | `exclusive_enum` | radio groups, mutually exclusive values, mode switches | N static values + **transition edges** |
+| 2 | `toggle` | switch, checkbox, enable/disable | on / off / persist |
+| 3 | `number_input` | numeric field, threshold, duration, count | bounds / out of bounds / non-numeric / empty |
+| 4 | `capacity` | "up to N", maximum, quota | up to the limit / frontend blocks beyond / **backend rejects beyond** |
+| 5 | `events` | a business event that notifies, pushes or calls back | subscribed -> received / **not subscribed -> not received** |
+| 6 | `effect_chains` | who consumes a configuration change, and whether a cache sits between | **actually takes effect** / cache invalidation / each consumer sees the new value |
+| 7 | `invariants` | hard constraints: "must", "at least", "is not allowed", "上限" | one obligation per entry |
 
-**加粗的都是历史上真实漏过的。** 转换边漏了一次（上线后客户报障）、超限后端拒漏了一次、
-未订阅不能收到漏了一次、真生效漏了一次（这次那个 bug 的深层原因）。
+**The bolded halves are the ones history actually missed.** Transition edges were missed once (a customer reported
+it after release), the backend rejection beyond the limit once, "not subscribed must not receive" once, and
+"actually takes effect" once (the deep cause of that bug).
 
-## 三条硬规则
+## Three hard rules
 
-**1. 转换边必须验行为，不是验 UI**
+**1. A transition edge is verified by behavior, not by UI**
 
-`transition_behavior: true` 的含义：切换档位后，**推送/触发行为要随之改变**。
-只验「切过去后对应区块展开、其余收起」不算覆盖 —— 这次的线上 bug 就是这么漏的：
-用例验了 UI 三档互斥切换（TC-WES-020），但没验切换后行为是否跟着变。
+`transition_behavior: true` means: after switching the value, **the push or trigger behavior changes with it**.
+Verifying only "the matching block expands and the others collapse" is not coverage — that is exactly how the
+production bug got through: a case verified that the three values were mutually exclusive in the UI while nothing
+verified whether behavior followed the switch.
 
-**2. 落库正确 ≠ 行为正确**
+**2. Persisting correctly is not behaving correctly**
 
-凡是配置类要素，必须声明 `effect_chains`：配置写到哪、谁读、中间有没有缓存。
-「改完回读配置正确」只是第一层；`effect_chain` 派生的 obligation 要求验**运行时真的变了**。
+Every configuration-class element must declare an `effect_chains` entry: where the config is written, who reads it,
+and whether a cache sits in between. "Read the config back after the change and it is correct" is only the first
+layer; an `effect_chain` obligation demands proof that **runtime behavior actually changed**.
 
-**3. 新需求的 case 必须直接引用 OBL-id**
+**3. Cases for new requirements must reference an OBL-id directly**
 
-覆盖判定有两条路：
+Coverage can be decided two ways:
 
-| 方式 | 何时用 | 风险 |
+| Way | When to use it | Risk |
 | --- | --- | --- |
-| **显式**：case 行里写 `OBL-xxx` | **新需求一律用这个** | 无 |
-| 关键词：model 里的 `matches` 规则 | 只用于给存量需求补建模型 | 文案一改就失效；写松了假 covered、写紧了假 uncovered |
+| **Explicit**: the case row names `OBL-xxx` | **always, for new requirements** | none |
+| Keyword: the model's `matches` rules | only when retrofitting a model onto existing requirements | breaks the moment the wording changes; too loose fakes coverage, too tight fakes a gap |
 
-覆盖报告里会标 `via=keyword`，看到就意味着那条覆盖判定是脆弱的。
+Coverage reports mark those `via=keyword`: seeing that means the coverage verdict is fragile.
 
-## schema 是严格的（写错键名会报错，不会静默）
+## The schema is strict (a wrong key errors instead of being ignored)
 
-控件一律写在 `controls:` 下并带 `kind:`。合法顶层键只有：
-`feature` / `jira` / `controls` / `effect_chains` / `events` / `invariants` / `waivers` / `notes`。
+Controls always live under `controls:` and carry a `kind:`. The only legal top-level keys are:
+`feature` / `jira` / `controls` / `effect_chains` / `events` / `lifecycle_events` / `invariants` / `waivers` / `notes`.
 
-2026-08-19 之前，把 `controls` 写成 `toggles:` / `number_inputs:` 会被**静默忽略** ——
-模型看着填满了，实际派生 0 条 obligation；`invariants` 少写 `text` 直接抛 KeyError traceback。
-现在两者都会明确报错并 `exit 2`（覆盖率在结构错误下不可信，不允许返回一个假的数字）。
+Before this was enforced, writing `controls` as `toggles:` / `number_inputs:` was **silently ignored** — the model
+looked filled in while deriving 0 obligations; and an `invariants` entry missing `text` threw a raw KeyError
+traceback. Both now fail loudly with `exit 2` (coverage under a structural error is untrustworthy, so the tool
+refuses to print a fake number).
 
-`number_input` 的 `domain` 里 **`min` 和 `max` 都要写**：只写 `min` 就只派生下界，
-上界越界零覆盖。demo-b 的 pending 阈值模型至今只有 `min: 1`，上界从未建模。
+In `number_input`, the `domain` **needs both `min` and `max`**: declaring only `min` derives only the lower bound,
+leaving upper-bound overflow with zero coverage.
 
-## 模型完整性：需求枚举 ↔ 模型控件对账
+## Model completeness: reconcile the requirement's enumeration against the controls
 
-**obligation 机制只保证「建了模的要素一定有用例」，保证不了「需求里的要素都建了模」。**
+**The obligation mechanism guarantees "every modeled element has a case"; it does not guarantee "every element in
+the requirement got modeled".**
 
-2026-08-20 实证：同一份需求，我先后建了两次模型 —— 派生 **22 条 vs 47 条**，
-差 2 倍。差的全是需求「枚举清单」里写了、模型里没建的控件（标签输入 3 值、
-时间格式 3 值、必填错误 4 形态、排序 2 值、分页档位）。
-这些点，但模型没声明 → obligation 不派生 → **覆盖不可证**。
+Measured on one requirement: modeling it twice produced **22 obligations versus 47** — a factor of two. Everything
+missing was a control listed in the requirement's enumeration tables but absent from the model (three tag-input
+values, three time formats, four required-field error shapes, two sort values, pagination buckets). The points were
+documented, the model did not declare them, so no obligation was derived and **coverage was unprovable**.
 
-所以需求文档里的枚举表要参与对账：`derive-obligations.py` 会扫 `00-*.md` 里表头含
-「枚举 / 值域 / 取值」的表，逐行标签跟模型的 `controls[].id/name` 双向匹配
-（子串 + 二元组重叠 ≥0.5，容忍「文件家族」↔「文件格式家族」这种措辞差异）。
-对不上就 `exit 2` —— 要么补控件，要么改需求表述说明为何不建模。
+So the requirement document's enumeration tables now take part in reconciliation: `derive-obligations.py` scans
+`00-*.md` for tables whose headers mention enumeration, value domain or value range, and matches each row label
+against the model's `controls[].id/name` both ways (substring plus a bigram overlap of at least 0.5, tolerating
+wording drift such as "file family" versus "file format family"). A mismatch means `exit 2` — either add the
+control or reword the requirement to explain why it is not modeled.
 
-实测：给原模型补上查出的 6 个控件后，obligation 22 → 37，
-已有 49 条用例把新派生的 15 条全部覆盖上 —— **覆盖率没变，可证性变了**。
-再补 `lifecycle_events` 后 37 → 41。
+Measured: adding the six controls the check surfaced took obligations from 22 to 37, and the existing 49 cases
+covered all 15 newly derived ones — **the coverage number did not change; its provability did**. Adding
+`lifecycle_events` took it from 37 to 41.
 
-## 生命周期事件 ≠ 可订阅事件
+## Lifecycle events are not subscribable events
 
-`events:` 的语义是**可订阅**事件，派生「订阅→收到 / 未订阅→收不到」双向。
-「文件被导入并归档」「解析失败并隔离」是**生命周期事件** —— 不存在「未订阅」。
-用错会凭空派生假缺口（重做轮一次 4 条）。这类写 `lifecycle_events:`，
-派生「发生时结果可观测 / 失败时结果同样可观测（不得静默无痕）」。
+`events:` means **subscribable** events, deriving both "subscribed -> received" and "not subscribed -> not
+received". "A file was imported and archived" or "a parse failure was quarantined" are **lifecycle events** —
+there is no "not subscribed" side. Misusing `events` invents fake gaps out of thin air (four of them in one redo).
+Write those under `lifecycle_events:`, which derives "the outcome is observable when it happens" and "the outcome is
+equally observable when it fails (never silently traceless)".
 
-规律和 `variant_set` 一样：**类型库缺槽位 → 人误用现有槽位 → 假缺口淹没真缺口**。
-遇到派生出的 obligation「看着不像该测的东西」，先怀疑是不是缺类型，而不是去豁免它。
+The pattern mirrors `variant_set`: **a missing slot in the type library leads people to misuse an existing slot,
+and fake gaps drown the real ones.** When a derived obligation "does not look like something worth testing", suspect
+a missing type before reaching for a waiver.
 
-## 覆盖不了怎么办
+## What if something cannot be covered
 
-不允许静默留空。要么补用例，要么在 model 里显式豁免：
+Silently leaving it empty is not allowed. Either add a case or waive it explicitly in the model:
 
 ```yaml
 waivers:
   - obligation: OBL-pending-time-subscription-on
-    reason: 阈值最小 1 小时，触发验证需等待 ≥1h，本轮延后
+    reason: the threshold minimum is one hour, so verification means waiting at least that long; deferred this round
     approved_by: <you>
     date: 2026-08-13
 ```
 
-于是交付时风险是显式的：**覆盖率 + 豁免清单 + 未覆盖清单**，可读、可加权、可交 PM 判断。
+That makes risk explicit at delivery: **coverage rate + waiver list + uncovered list** — readable, weightable, and
+handable to a PM for a decision.
 
-## 让 obligation 类型库自增长（最重要的一条）
+## Let the obligation type library grow (the most important rule)
 
-**每个漏到线上的 bug，回填成一个 obligation 类型，而不是只补一条用例。**
+**Turn every bug that reached production into an obligation type, not just an extra case.**
 
-这次新增了 `enum_transition`（转换边）和 `effect_chain`（生效链路）两类 —— 从此**所有 feature 的所有互斥档位和所有配置项**都自动受益。这是唯一能让漏测收敛的机制；只补用例的话，同一个形状的 bug 会在下一个需求里换个马甲再来。
+Two types were added this way — `enum_transition` (transition edges) and `effect_chain` (effect chains) — and from
+then on **every mutually exclusive control and every configuration item in every feature** benefited
+automatically. This is the only mechanism that makes escaped defects converge; adding a case alone lets the same
+shape return under a different name in the next requirement.
 
-流程：线上 bug → 判断它属于哪类要素 → 该类型已存在？（说明是模型没写全，补模型）→ 不存在？（在 `derive-obligations.py` 的 `derive()` 里加一类，全仓受益）
+The procedure: production bug → decide which element class it belongs to → does that type already exist? (then the
+model was incomplete, so fix the model) → not yet? (add a class to `derive()` in `derive-obligations.py` and the
+whole repository benefits)
 
-## 局限（别指望它兜住一切）
+## Limits (do not expect it to catch everything)
 
-这套只保证**结构性可枚举的东西不漏**：档位、开关、输入域、上限、事件、生效链路、硬约束。
+This guarantees only that **structurally enumerable things are not missed**: values, toggles, input domains,
+limits, events, effect chains, hard constraints.
 
-它**不保证**业务语义层面的漏测 —— 比如「这个状态在不同标签下语义不同」「这个计数在不同环境下的算法不同」。那部分仍然靠领域判断和 review。
+It does **not** guarantee coverage of business semantics — "this status means something different under another
+tab", "this count is computed differently per environment". Those still rely on domain judgment and review.
 
-另外模型本身也是人写的，**模型漏了照样派生不全**。反向对账（从 UI DOM / 接口字段反推控件清单，实现里有而模型里没有就报错）是第二批要做的，目前还没有。
+The model itself is also hand-written, so **a gap in the model still derives incomplete coverage**. Reverse
+reconciliation (deriving the control list from the UI DOM or API fields, erroring when the implementation has
+something the model does not) is planned but not built yet.
