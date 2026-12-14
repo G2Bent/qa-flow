@@ -1470,7 +1470,7 @@ def count_valid_pointers(text: str, corpus: str) -> int:
 
 
 def review_table_rows(text: str) -> list[list[str]]:
-    """抓出所有带「检查项」表头的数据行。"""
+    """抓出所有带 checklist 表头的数据行（英文 Check / Checklist 与中文「检查项」等价）。"""
     rows: list[list[str]] = []
     header: list[str] | None = None
     for raw in text.split("\n"):
@@ -1480,7 +1480,7 @@ def review_table_rows(text: str) -> list[list[str]]:
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
         if header is None:
-            if any("检查项" in c for c in cells):
+            if any("检查项" in c or c.strip().lower() in {"check", "checks", "checklist"} for c in cells):
                 header = cells
             continue
         if any(re.fullmatch(r":?-{2,}:?", c) for c in cells if c) and all(
@@ -1518,7 +1518,7 @@ def review_findings_errors(path: Path, feature: str) -> list[str]:
     corpus = feature_corpus(feature)
     rel = rel_display(path)
     body = None
-    for title in ("评审发现", "发现清单"):
+    for title in ("评审发现", "发现清单", "Findings"):
         body = section_body(text, title)
         if body is not None:
             break
@@ -1880,7 +1880,7 @@ def validate_execution_report(artifacts: list[Path]) -> list[str]:
     return errors
 
 
-RELEASE_CHECK_TITLES = ["人工发布检查", "发布前人工检查", "人工检查项"]
+RELEASE_CHECK_TITLES = ["人工发布检查", "发布前人工检查", "人工检查项", "Manual release checklist"]
 RELEASE_CONCLUSION_RE = re.compile(r"通过|不通过|已确认|不适用|Pass|Fail|N/?A", re.I)
 
 
@@ -1919,7 +1919,7 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
             if re.fullmatch(r"\|[\s:|-]+\|", line):
                 continue
             cells = [c.strip() for c in line.strip("|").split("|")]
-            if cells and "检查项" in cells[0]:
+            if cells and ("检查项" in cells[0] or cells[0].strip().lower() in {"check", "checklist"}):
                 continue
             rows.append(cells)
         if len(rows) < 3:

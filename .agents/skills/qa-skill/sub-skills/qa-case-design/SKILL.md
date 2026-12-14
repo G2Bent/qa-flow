@@ -3,71 +3,77 @@ name: qa-case-design
 description: Use when QA needs to design or update functional test cases before development based on PRD, design inputs, and historical knowledge.
 ---
 
-# 测试用例设计
+# Functional case design
 
-这个 skill 负责开发前 QA 设计阶段：基于 PRD、设计稿 / 设计文档、差异分析结果和历史知识库，维护 `tests/qa/functional/` 下的功能测试用例基线，产出功能测试用例、风险和不覆盖项，并为后续执行阶段提供建议执行归属。
+This skill owns the pre-development QA design stage: based on the PRD, design references, gap
+analysis and historical knowledge, it maintains the functional case baseline under
+`tests/qa/functional/`, produces the cases, the risks and uncovered areas, and gives each case a
+suggested execution owner for the later stages.
 
-## 何时使用
+## When to use it
 
-- 新功能开发前，需要整理功能测试用例
-- 现有功能范围变化，需要更新已有 functional 用例
-- Bug 修复涉及用户行为、系统行为、页面表现或业务规则变化，需要补功能测试设计
-- 需求评审后，需要把 PRD / 设计输入沉淀成 QA 可执行的功能测试基线
+- before new feature development, to write functional cases
+- when an existing feature's scope changes, to update the existing functional cases
+- when a bug fix touches user behavior, system behavior, page rendering or business rules, so the design needs extending
+- after a requirement review, to turn the PRD and design inputs into a QA-executable baseline
 
-本 skill 只负责开发前 QA 设计，不负责接口测试用例、自动化映射、Playwright / HTTPRunner 设计或测试执行。
+This skill only owns pre-development QA design. It does not own API cases, automation mapping,
+Playwright / HTTPRunner design or test execution.
 
-## 前置条件
+## Prerequisites
 
-- `qa-skill` 总控已完成 Preflight 检查
-- 已运行：`scripts/qa.sh enter <feature> case-design [--frontend] [--backend]`
-- 已读取 `tests/qa/functional/README.md`，了解目录结构和命名规范
-- **已读取 [`../../references/process/case-design-workflow.md`](../../references/process/case-design-workflow.md)**，理解 5 步硬流程、4 个 H3 section 结构、两份元文档强制要求
-- 已有可参考的 PRD 或需求说明
-- 已有可参考的设计稿或 UX 说明；若缺失，必须明确记录设计缺失
-- 若涉及已有业务域、状态模型、跨模块依赖或历史风险，已可访问历史知识库
-- 若已运行 `qa-gap-analysis`，差异清单和待确认项应已处理或已标注为测试假设
+- `qa-skill` finished its Preflight check
+- `scripts/qa.sh enter <feature> case-design [--frontend] [--backend]` has been run
+- `tests/qa/functional/README.md` has been read for directory layout and naming rules
+- **[`../../references/process/case-design-workflow.md`](../../references/process/case-design-workflow.md) has been read**: the five-step hard flow, the four H3 sections and the two mandatory meta documents
+- a PRD or requirement description is available
+- design references or UX notes are available; when they are missing, the gap must be recorded explicitly
+- for existing domains, state models, cross-module dependencies or historical risk, the knowledge base is reachable
+- when `qa-gap-analysis` ran, its gap list and open questions are resolved or marked as test assumptions
 
-若前置条件不完整，可以基于合理假设继续，但必须明确说明哪些输入缺失，以及这些缺失会影响哪些测试判断。
+With incomplete prerequisites you may continue on reasonable assumptions, but you must state which
+inputs are missing and which judgments they affect.
 
-## 输入资料
+## Inputs
 
-开始执行前，至少检查以下输入：
+Before starting, at least check:
 
-- PRD
-- 设计稿 / 设计文档
-- 历史知识库参考（如适用）
-- 差异分析结果（如已有）
-- 当前已有的 functional 用例基线
+- the PRD
+- design references / design doc
+- the historical knowledge base (when applicable)
+- the gap analysis result (when it exists)
+- the existing functional case baseline
 
-这里的“当前已有的 functional 用例基线”不只指当前 feature 新建或正在编辑的那一份文档。
+"Existing baseline" is not only the document for this feature. Every time you enter case design you
+must also scan the related historical files under `tests/qa/functional/` and answer two questions:
 
-每次进入功能测试用例设计时，都必须额外检查相关历史 `tests/qa/functional/` 文件，至少回答两件事：
+1. is this requirement already covered by existing functional cases
+2. if it is, are the existing cases still sufficient, or do they need updating, extending or rewriting
 
-1. 当前需求点是否已经被历史 functional 用例覆盖
-2. 若已覆盖，现有用例是否仍然足够，还是需要更新、补充或重写
+Skipping the historical scan and writing a "looks complete" new document straight from the PRD is not
+allowed.
 
-不允许跳过历史基线扫描，直接从 PRD/设计稿重新写一份“看起来完整”的新用例。
+For cross-feature system context, prefer `knowledge/spec/index.md` (when present); it records the
+system picture and existing conventions and is not an artifact of this feature.
 
-跨 feature 的系统背景优先读 `knowledge/spec/index.md`（存在时）；它记录系统全貌与既有约定，不是本 feature 的产物。
+## Design flow (five hard steps, no skipping, no reordering)
 
-## 设计流程（5 步硬流程，不允许跳跃 / 逆序）
+The full definition is in [`../../references/process/case-design-workflow.md`](../../references/process/case-design-workflow.md). This skill enforces the five steps and their outputs.
 
-完整定义见 [`../../references/process/case-design-workflow.md`](../../references/process/case-design-workflow.md)。本 skill 强制执行其中的 5 步顺序与产出物要求。
-
-| Step | 内容 | 强制产出物 |
+| Step | Content | Required output |
 | --- | --- | --- |
-| **Step 1** | PRD 主流程清单（从 PRD 抽出"用户做 X"流程，每条 1 行） | `tests/qa/functional/<domain>/00-main-flows.md` |
-| **Step 2** | 每条主流程 1 条 E2E composite case（4 层 AC 含 Layer 4 持久化必填、P0、归属 `Playwright + HTTPRunner`） | 写入 `01-<module>.md` 的 `### 1. 端到端主流程` section |
-| **Step 3** | §8.x 控件类完备性补丁（先列 scope 内每个页面/表单/弹窗的**完整控件清单 inventory**，再逐项展开按钮 / 输入 / 选择器子状态——含未进主流程的表单子区块；见 [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §8.0.1） | 写入 `01-<module>.md` 的 `### 2. 结构性存在` / `### 3. PRD delta 业务规则` / `### 4. §8.x 控件类完备性补丁` sections |
-| **Step 4** | PRD 逐句追溯（PRD 每个 bullet → case ID 多对多映射） | `tests/qa/functional/<domain>/00-prd-coverage.md` |
-| **Step 5** | `qa-design-review` 双层验证（自动化门禁 + 人工对照） | review 结论 Pass / Revise |
+| **Step 1** | PRD main-flow list: pull every "user does X" flow out of the PRD, one line each | `tests/qa/functional/<domain>/00-main-flows.md` |
+| **Step 2** | One E2E composite case per main flow (four-layer AC with Layer 4 persistence mandatory, P0, owner `Playwright + HTTPRunner`) | the `### 1. 端到端主流程` section of `01-<module>.md` |
+| **Step 3** | §8.x control-completeness pass: first list a **complete inventory** of every page, form and dialog in scope, then expand buttons, inputs and selector sub-states — including form sub-blocks that never reached a main flow; see [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §8.0.1 | the `### 2. 结构性存在` / `### 3. PRD delta 业务规则` / `### 4. §8.x 控件类完备性补丁` sections of `01-<module>.md` |
+| **Step 4** | PRD sentence-by-sentence traceability (every PRD bullet maps many-to-many to case ids) | `tests/qa/functional/<domain>/00-prd-coverage.md` |
+| **Step 5** | `qa-design-review` two-layer verification (automated gate plus human comparison) | the review verdict Pass / Revise |
 
-### 文件内 4 个 H3 section 结构（每份 `01-<module>.md` 强制）
+### Four H3 sections inside every case file
 
-每份 functional 用例文件 `## 功能测试用例` 段内部按以下 4 个 H3 section 顺序组织（详见 [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §10.2）：
+Inside the `## 功能测试用例` section of every functional file, keep these four H3 sections in this order (see [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §10.2):
 
 ```markdown
-## 功能测试用例
+## Functional test cases
 
 ### 1. 端到端主流程（P0，§2 主流程）
 ### 2. 结构性存在 + 接口字段驱动展示（P0/P1，§8.10）
@@ -75,531 +81,520 @@ description: Use when QA needs to design or update functional test cases before 
 ### 4. §8.x 控件类完备性补丁（P1/P2，§8.1 / §8.4 / §8.5 等子状态）
 ```
 
-**section 顺序 = 读者认知顺序，不允许颠倒**。ID 在 module 缩写空间内单调续号，与所在 section 无关。
+**The section order mirrors how a reader thinks; reordering is not allowed.** Ids increment within the
+module abbreviation space and are independent of the section they sit in.
 
-### 反模式（严格禁止）
+### Anti-patterns (strictly forbidden)
 
-- ❌ 跳过 Step 1 直接进 Step 3 §8.x 控件展开（症状：全部 case 是原子按钮、没有 E2E）
-- ❌ 跳过 Step 2 E2E composite case（症状：§8.x 控件覆盖完备但没有"用户视角主流程"）
-- ❌ 跳过 Step 4 PRD 逐句追溯（症状：PRD bullet 里的隐含规则被漏）
-- ❌ 把 "design 待定" 当作不写 case 的理由（应该写 skeleton case + `设计输入：xxx` 标注，参见 [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §4.4）
-- ❌ 把 `Manual` 当默认归属（CRUD 类操作应该是 `Playwright + HTTPRunner`）
-- ❌ E2E case 退化为 atomic case 串联（详见 [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1 E2E 强化要求）
+- jumping to the §8.x control expansion and skipping Step 1 (symptom: every case is an atomic button, no E2E)
+- skipping the Step 2 E2E composite case (symptom: §8.x controls are fully covered but the user-level main flow is absent)
+- skipping Step 4 sentence-by-sentence traceability (symptom: implicit rules inside PRD bullets are missed)
+- treating "design pending" as a reason not to write a case (write a skeleton case and annotate `设计输入：xxx`, see [`../../references/design/functional-cases.md`](../../references/design/functional-cases.md) §4.4)
+- treating `Manual` as the default owner (CRUD operations belong to `Playwright + HTTPRunner`)
+- letting an E2E case degrade into a chain of atomic cases (see [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1 on E2E strength)
 
-## 核心职责
+## What this skill produces
 
-本 skill 只负责产出以下内容：
+1. functional test cases
+2. risks and uncovered areas
+3. suggested execution owners
 
-1. 功能测试用例
-2. 风险和不覆盖项
-3. 建议执行归属
+The suggested owner only hints at which verification suits the case later; it is not the final
+automation mapping.
 
-其中”建议执行归属”仅用于提示后续执行阶段更适合走哪类验证，不等同于最终自动化映射。
+### Format rules
 
-### 格式强制规则
-
-功能测试用例表**必须**使用 `references/design/functional-cases.md` 定义的 10 列标准格式：
+The case table **must** use the standard 10 columns defined in `references/design/functional-cases.md`:
 
 ```
-| 用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+| Case ID | Clause / obligation | Scenario | Module | Title | Priority | Preconditions | Steps | Expected result | Execution owner |
 ```
 
-**禁止**使用旧的 `是否自动化 | 自动化映射` 两列格式。`scripts/qa.sh enter <feature> case-design` 会在入口处扫描已有文件并给出格式警告，`complete` 阶段会硬性拒绝不合规文件。
+The legacy `是否自动化 | 自动化映射` two-column format is **forbidden**. `scripts/qa.sh enter <feature>
+case-design` scans existing files at the entry point and warns about the format, and `complete` refuses
+non-conforming files outright.
 
-本 skill 不负责：
+This skill does not produce:
 
-- 接口测试用例
-- 自动化映射
-- Playwright 场景清单
-- HTTPRunner 场景清单
-- Playwright 脚本
+- API cases
+- automation mapping
+- Playwright scenario lists
+- HTTPRunner scenario lists
+- Playwright scripts
 - HTTPRunner YAML
-- 测试执行结果
-- 发布结论
+- execution results
+- release conclusions
 
-## 现有 functional 用例的处理规则
+## Handling existing functional cases
 
-`qa-case-design` 的默认职责是维护和演进 `tests/qa/functional/` 下的功能测试用例基线，而不是每次从零创建新的测试文档。
+The default job of `qa-case-design` is maintaining and evolving the baseline under
+`tests/qa/functional/`, not creating a fresh document each time.
 
-如果 `tests/qa/functional/` 下已经存在对应 US、模块或功能范围的测试用例，执行时应优先遵循以下流程：
+When cases already exist for the user story, module or scope:
 
-1. 先扫描相关历史 `tests/qa/functional/` 文件，将命中的现有 functional 用例视为当前基线
-2. 逐条确认当前需求点是否已经被覆盖，而不是只看文档标题或文件名
-3. 再对照最新的 PRD、设计稿 / 设计文档和历史知识库进行 gap review
-4. 将 review 结果归类为：
-   - `Keep`：现有用例可直接沿用
-   - `Update`：现有用例需要补充、修正或重写部分断言
-   - `Add`：当前需求新增了现有用例未覆盖的测试点
-5. 在原 functional 用例基线上完成更新，而不是无理由新建一份平行文档
-6. 同步更新风险和不覆盖项
+1. scan the related historical files first and treat the hits as the current baseline
+2. confirm clause by clause whether the requirement is covered — not by document title or file name
+3. then gap-review against the latest PRD, design references and knowledge base
+4. classify the outcome:
+   - `Keep`: the existing case stands as it is
+   - `Update`: the existing case needs more, corrected or rewritten assertions
+   - `Add`: the requirement brings a test point nothing covers yet
+5. update the existing baseline rather than starting a parallel document for no reason
+6. update the risks and uncovered areas together
 
-若某需求点“看起来已覆盖”，也必须显式检查以下内容是否需要更新：
+"Looks covered" still requires an explicit update check of:
 
-- 业务规则是否变化
-- 页面状态或交互是否变化
-- 历史断言是否缺少新的边界 / 空态 / 错误态
-- 建议执行归属是否需要调整
+- whether business rules changed
+- whether page state or interaction changed
+- whether historical assertions lack the new boundary / empty / error state
+- whether the suggested execution owner needs adjusting
 
-也就是说，“已有覆盖”不等于“无需处理”；仍必须完成一次更新性检查。
+So "already covered" never means "nothing to do"; the update check still runs.
 
-### 量化判断标准
+### Quantitative rules for new vs update
 
-以下定量规则用于辅助判断"新建 vs 更新"：
+1. **No parallel documents for one module**: `tests/qa/functional/` must not hold two independent
+   functional documents for the same module (e.g. `order-list`). With `order-list/02-order-list.md`
+   present, do not add `order-list-build-001-case-design.md`.
+2. **Keep/Update/Add ratio triggers restructuring**: when `Update` + `Add` exceed 80% of the existing
+   baseline and the current structure can no longer layer the new content, restructuring is allowed.
+3. **Document length cap**: beyond 500 lines, split by module (e.g. `order-list/02-list.md`, `order-list/03-filter.md`).
+4. **Id continuity**: new cases continue the existing sequence (max `TC-OL-018` → start at `TC-OL-019`), never a parallel numbering scheme.
 
-1. **同模块平行文档禁止**：`tests/qa/functional/` 下同一模块（如 `order-list`）不得存在两份独立的 functional 用例文档。如果已有 `order-list/02-order-list.md`，不得另建 `order-list-build-001-case-design.md`。
-2. **Keep/Update/Add 比例触发重组**：当 `Update` + `Add` 条数超过现有基线总条数的 80%，且现有文档结构已无法分层组织新内容时，允许重组。
-3. **文档行数上限**：单个 functional 用例文档超过 500 行时，建议按模块拆分为子文档（如 `order-list/02-list.md`、`order-list/03-filter.md`）。
-4. **用例 ID 连续性**：新增用例必须延续现有文档的 ID 序列（如现有最大 `TC-OL-018`，新增从 `TC-OL-019` 开始），不得另起编号体系。
+A new or restructured document is allowed only when one of these holds:
 
-只有在以下情况之一成立时，才允许新建或重组 functional 用例文档：
+- the quantitative trigger above fires (more than 80% changing and the structure no longer fits)
+- the document's scope is no longer the same module or level as the requirement
+- the document is so distorted that patching costs more than rebuilding
+- the user explicitly asks for a restructure
 
-- 满足上述量化触发条件（80% 以上需变更 + 结构不适配）
-- 原文档覆盖范围与当前需求不再属于同一模块或同一层级
-- 原文档质量严重失真，继续修补的成本高于重建
-- 用户明确要求重新整理文档结构
+## Bootstrapping a new module
 
-## 新模块初始化规则
+When no directory exists for the module yet:
 
-当 `tests/qa/functional/` 下尚不存在对应模块目录时，按以下规则创建：
+1. **Confirm the domain directory**: check whether the domain directory exists under `tests/qa/functional/` (e.g. `my-feature`); create it if missing.
+2. **Create the module subdirectory**: lowercase kebab-case (e.g. `order-list`, `order-detail`).
+3. **Number files from 01**: the first case file is `01-{description}.md` (e.g. `01-order-list.md`); splitting by module increments (`02-filter.md`, `03-search.md`).
+4. **Assign the case-id prefix**: follow the abbreviation table in `tests/qa/functional/README.md`. If the module is missing there, pick a short (2-3 letter) abbreviation that does not collide, register it in README.md, and start ids at `TC-{ABBR}-001`.
+5. **Never place case files at the domain root**: case files live in the module subdirectory; the domain root only holds non-case documents such as `00-scope-and-traceability.md`.
 
-1. **确认业务域目录**：检查 `tests/qa/functional/` 下是否已有对应业务域目录（如 `my-feature`）。若没有，先创建业务域目录。
-2. **创建模块子目录**：在业务域目录下创建模块子目录，命名使用小写 kebab-case（如 `order-list`、`order-detail`）。
-3. **文件编号从 01 开始**：第一个用例文件命名为 `01-{描述}.md`（如 `01-order-list.md`）。按模块粒度拆分时依次递增（`02-filter.md`、`03-search.md`）。
-4. **分配用例 ID 前缀**：参考 `tests/qa/functional/README.md` 中的模块缩写表。若表中没有当前模块，选择一个简短（2-3 字母）且不与已有缩写冲突的缩写，并在 README.md 中补充登记。用例 ID 从 `TC-{缩写}-001` 开始。
-5. **不在业务域根级创建用例文件**：用例文件必须放在模块子目录内，业务域根级只放 `00-scope-and-traceability.md` 等非用例文档。
+The full layout rules are in `tests/qa/functional/README.md`.
 
-完整目录规范见 `tests/qa/functional/README.md`。
+## Design principles
 
-## 设计原则
-
-### 1. 功能测试设计必须基于 3 类输入
-
-功能测试用例设计应优先结合以下输入：
+### 1. Design from three inputs
 
 - `PRD`
-- `设计稿 / 设计文档`
-- `历史知识库参考`
+- `design references / design doc`
+- `historical knowledge base`
 
-其中：
+where:
 
-- `PRD` 用于定义业务目标、规则、范围和验收方向
-- `设计稿 / 设计文档` 用于定义页面结构、状态变化、交互行为和展示约束
-- `历史知识库` 用于补充已有业务域、状态模型、聚合口径、跨模块依赖和历史风险
+- the `PRD` defines business goals, rules, scope and the acceptance direction
+- design references define page structure, state changes, interaction behavior and display constraints
+- the knowledge base adds existing domains, state models, aggregation definitions, cross-module dependencies and historical risk
 
-若历史知识库适用但未引用，必须在“风险和不覆盖项”中明确说明。
+If the knowledge base applies but was not consulted, say so under "risks and uncovered areas".
 
-### 2. 功能测试用例优先关注用户可见行为和业务规则
+### 2. Cases target user-visible behavior and business rules
 
-功能测试用例应覆盖：
+Cover:
 
-- 主流程
-- 关键分支
-- 重要边界
-- 异常态
-- 空态
-- 用户可见状态变化
-- 关键业务规则
-- 跨模块行为一致性
+- main flows
+- key branches
+- important boundaries
+- error states
+- empty states
+- user-visible state changes
+- key business rules
+- cross-module consistency
 
-### 2.1 AC 必须按 4 层结构写（断言强度公共标准 §1）
+### 2.1 AC must be written in four layers (assertion-strength §1)
 
-详见 [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1。
+See [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1.
 
-每条 functional case 的"预期结果"列必须分 4 层写清楚（按顺序，不允许压缩或省略）：
+Every case's expected-result column states four layers in order, none compressed or omitted:
 
-- **Layer 1 — 接口契约**：动作触发了什么后端调用？（operation 名 / mutation 名、必传参数、字段路径、调用次数）
-  - 仅展示型 case 这一层留空写"无（仅展示）"
-- **Layer 2 — 接口响应**：成功响应应该是什么样？（status code、body.errors 不存在、关键字段值约束）
-- **Layer 3 — DOM 终态**：动作完成后页面应该呈现什么？（具体可定位元素的出现/消失/文案/状态徽标）
-- **Layer 4 — 持久化校验**（仅 W 类）：刷新 / 重新进入页面后状态保持
+- **Layer 1 — API contract**: which backend call does the action trigger? (operation or mutation name, required params, field paths, call count)
+  - display-only cases write "none (display only)" in this layer
+- **Layer 2 — API response**: what does a successful response look like? (status code, absence of `body.errors`, constraints on key values)
+- **Layer 3 — DOM end state**: what does the page show afterwards? (a locatable element appearing / disappearing, copy, state badge)
+- **Layer 4 — persistence check** (write cases only): the state survives a refresh or re-entry
 
-**末尾必须列出 ≥ 2 条"失败前提"**，例：
+**End with at least two "failure preconditions"**, e.g.:
 
 ```
-失败前提：
-  - FE 不发出 deleteOrders 请求（含 stub 实现）→ Layer 1 不满足
-  - 接口收到请求但没真删 → Layer 4 不满足
+Failure preconditions:
+  - the FE never sends deleteOrders (including a stubbed implementation) → Layer 1 unmet
+  - the API receives the request but does not delete → Layer 4 unmet
 ```
 
-**写不出 ≥ 2 条 = AC 没设计清楚**，必须先回头补 AC。
+**Fewer than two means the AC is not designed yet**; go back and finish it.
 
-#### 范例对照
+#### Contrast
 
-❌ 弱 AC（build-004 风格）：
-```
-预期结果：1. 弹窗文案 X  2. #1259 从列表消失  3. 刷新仍不显示
-```
+Weak AC (build-004 style):
 
-✅ 强 AC（4 层结构）：
 ```
-[Layer 1] 接口收到 mutation operation=deleteNote，variables.ids 含 seed `sample-archived` 的 id
-[Layer 2] HTTP 200 + body.errors 不存在 + body.data.deleteOrders.success=true
-[Layer 3] modal 关闭 + #1259 从订单列表 tbody 消失
-[Layer 4] 刷新 /os/orders 后 #1259 仍不在列表
-失败前提：① FE 不发请求（stub） ② 请求 ids 不含 #1259 ③ DOM 仍显示 #1259 ④ 刷新后又出现
+Expected result: 1. dialog copy X  2. #1259 disappears from the list  3. still gone after refresh
 ```
 
-强 AC 落到下游就是机械翻译，spec 作者**没有空间用 affordance-only 断言绕过**。
+Strong AC (four layers):
 
-### 3. 不提前进入接口和自动化细节
+```
+[Layer 1] the API receives mutation operation=deleteNote with variables.ids containing the id of seed `sample-archived`
+[Layer 2] HTTP 200 + no body.errors + body.data.deleteOrders.success=true
+[Layer 3] modal closes + #1259 leaves the order list tbody
+[Layer 4] after refreshing /os/orders, #1259 is still absent
+Failure preconditions: (1) the FE sends no request (stub) (2) ids exclude #1259 (3) the DOM still shows #1259 (4) it reappears after refresh
+```
 
-本阶段不要提前展开：
+A strong AC translates mechanically downstream; the spec author has **no room to escape through
+affordance-only assertions**.
 
-- 接口测试用例
-- 字段覆盖矩阵
-- 自动化映射
-- Playwright / HTTPRunner 执行清单
+### 3. Do not enter API and automation detail early
 
-这些内容属于开发完成后的 `qa-execution-design`。
+Do not expand here:
 
-### 4. 测试数据策略
+- API cases
+- field coverage matrix
+- automation mapping
+- Playwright / HTTPRunner execution checklists
 
-完整规则见 `references/catalog-management.md`。本节只列 case-design 阶段的硬约束。
+Those belong to `qa-execution-design` after development.
 
-**数据来源**：catalog `tests/qa/test-data/seeds/catalog.json` 是 source of truth。每条功能测试用例引用的具体值（笔记 id、标题、likeCount、commentCount 等）必须能在 catalog 已声明的 seed 中查到。
+### 4. Test data strategy
 
-**数据来源标注（field_matrix 阶段会用到）**：每条 case 的数据来源最终归到下列三类之一：
+Full rules in `references/catalog-management.md`; this section lists only the case-design hard rules.
 
-- `catalog`：默认值——case 引用 catalog 中已存在的 seed key
-- `setup-api`：测试自己 setup-api 注入的独立 fixture（不放入 catalog 的临时数据）
-- `mock:boundary`：仅 401 / null / empty 等真实 API 无法触发的边界场景
+**Source of truth**: the catalog at `tests/qa/test-data/seeds/catalog.json`. Every concrete value a case
+cites (note id, title, likeCount, commentCount ...) must resolve to a seed declared in the catalog.
 
-case-design 阶段只标 `catalog` 还是 `setup-api` / `mock:boundary` 即可，不需要落 field_matrix（那是 execution-design 的事）。
+**Data origin label** (used later by field_matrix): each case's data belongs to one of three kinds:
 
-**case 写入前的硬约束**：
+- `catalog`: the default — the case references an existing seed key
+- `setup-api`: a fixture the test injects itself through the API (not part of the catalog)
+- `mock:boundary`: only boundaries a real API cannot trigger, such as 401, null or empty
 
-1. 编写用例前，先读 catalog 看现有 seed 能不能满足；不能时，先在 `tests/qa/test-data/seeds/catalog.json` 里补一条 seed（`seedKey` + 兜底真值），再回到 case-design
-2. **不允许凭空写笔记 id / 标题 / 邮箱 / displayXxx 等具体值**——所有具体值必须可机器追溯到 catalog 某个 seed key 的某个字段
-3. 历史"phantom seed"反模式（虚构 n1000-n1033 / Alice Chen / vip_buyer@example.com）一律禁止
+At case-design you only label `catalog` vs `setup-api` / `mock:boundary`; the field_matrix comes later.
 
-#### Seed 引用：只写 seedKey，不写死实例值（canonical）
+**Hard rules before writing a case**:
 
-功能用例引用具体数据时，**只写 catalog 的 `seedKey`**（如 `seed \`sample-active\``），**不写死实例值**（笔记 id / 标题 / 邮箱）。具体实例值由 typed loader（`tests/e2e/seeds/loader.ts` 的 `seed(key)`）按当前环境解析；`seedKey` 是 functional / Playwright / HTTPRunner 三方共同引用的稳定标识符（见 [`../../references/catalog-management.md` §3.1](../../references/catalog-management.md)）。
+1. read the catalog first and see whether existing seeds suffice; if not, add a seed (`seedKey` plus a
+   fallback real value) to `tests/qa/test-data/seeds/catalog.json` and then return to case design
+2. **never invent concrete values** (note id, title, email, displayXxx ...) — every value must be
+   traceable by machine to a field of a catalog seed key
+3. the historical "phantom seed" anti-pattern (invented id ranges, invented people, invented emails) is forbidden
+
+#### Seed references: seedKey only, never literal instances (canonical)
+
+When a case needs concrete data, write **only the catalog `seedKey`** (e.g. `seed \`sample-active\``),
+never the instance value (note id, title, email). The typed loader (`tests/e2e/seeds/loader.ts`, `seed(key)`)
+resolves the instance for the current environment; `seedKey` is the stable identifier shared by
+functional cases, Playwright and HTTPRunner (see [`../../references/catalog-management.md` §3.1](../../references/catalog-management.md)).
 
 ```markdown
-前置条件：已进入 `/feed`；引用 seed `sample-active`（已发布、可被点赞的笔记）
-步骤：... 在信息流里定位 seed `sample-active` 的笔记 ...
+Preconditions: on `/feed`; reference seed `sample-active` (published, likeable)
+Steps: ... locate the note for seed `sample-active` in the feed ...
 ```
 
-规则：
-- 只写 `seedKey`；**禁止**写死实例值（`n001` / `n024` 等）
-- **禁止**用旧的 `<!-- seed:key -->...<!-- /seed:key -->` 注释标记包裹实例值——已废弃（无工具消费、且与"不写死实例值"冲突）
-- `seedKey` 必须在 `tests/e2e/seeds/requirements.ts` + catalog `<domain>.json` 中已声明
-- 纯逻辑描述（如"筛选已付款订单"）不引用 seed
-- 多环境实例值差异由 loader 解析，case 不感知（per-env 数据架构属 Theme 2，详见 `catalog-management.md`）
+Rules:
+- write only `seedKey`; **never** a literal instance value (`n001`, `n024` ...)
+- **never** wrap instance values in the legacy `<!-- seed:key -->...<!-- /seed:key -->` markers — deprecated (nothing consumes them and they contradict "no literal instances")
+- the `seedKey` must already be declared in `tests/e2e/seeds/requirements.ts` and the catalog file for that domain
+- pure logic descriptions (e.g. "filter paid orders") reference no seed
 
-#### 何时引用 seedKey
+#### When to reference a seedKey
 
-- 用例的「前置条件」列需要某类具体订单（如 Paid+Fulfilled 订单）时，引用对应 `seedKey`
-- 用例的「步骤」列需要搜索 / 定位某条具体订单时，引用 `seedKey`（loader 解析为当前环境实例值）
-- 纯逻辑描述（如"筛选已付款订单"）不引用 seed
+- the preconditions column needs a certain kind of entity (e.g. a Paid+Fulfilled order)
+- the steps column needs to search or locate one concrete entity (the loader resolves it for the environment)
+- pure logic descriptions reference none
 
-### 5. 每条功能测试用例都应给出建议执行归属
+### 5. Every case carries a suggested execution owner
 
-虽然本阶段不做最终自动化映射，但每条功能测试用例都应补充一列“建议执行归属”，可选值为：
+Values:
 
 - `Playwright`
 - `HTTPRunner`
+- `Pytest`
 - `Playwright + HTTPRunner`
+- `Playwright + Pytest`
 - `Manual`
 
-这只是开发前的建议，不等同于开发后的最终执行设计。
+It is a pre-development suggestion, not the post-development execution design.
 
-### 6. 控件类用例必须按 §8.x 逐条枚举展开（硬要求）
+### 6. Control cases follow §8.x, item by item (hard requirement)
 
-`references/design/functional-cases.md §8.0` 总则：§8.x 列出的每条覆盖项 → 至少 1 个独立 case；覆盖项里出现"每个 / N 个"枚举语义时，必须按枚举值数量产出 N 个 case。
+`references/design/functional-cases.md §8.0`: every coverage item listed under §8.x → at least one
+independent case; when an item says "each" or "N", produce N cases, one per enumerated value.
 
-适用范围（§8.1–§8.10 全覆盖）：
+Scope (§8.1–§8.10 in full):
 
-- 输入类（§8.1）
-- 列表 / 表格类（§8.2）
-- Tabs / Views（§8.3）—— "**点击 tab 后结果集如何变化**" 是常见缺口；4 active tab → 必须 4 case
-- 按钮 / CTA（§8.4）
-- 选择器 / 勾选控件（§8.5）—— checkbox 5 态、radio 3 态、date picker 4 态等枚举展开
-- 高风险操作（§8.6）
-- 导出（§8.7）
-- 筛选（§8.8）—— "**每组的选项**" 必须按选项展开，不允许"测一个值代表整组"
-- 搜索（§8.9）—— 每个支持的字段独立 case
-- 接口字段驱动展示（§8.10）—— 空值 / null / 缺字段 必须独立 3 case（语义不同）
+- inputs (§8.1)
+- lists and tables (§8.2)
+- tabs and views (§8.3) — "**how does the result set change after clicking a tab**" is a common gap; 4 active tabs → 4 cases
+- buttons and CTAs (§8.4)
+- selectors and checkboxes (§8.5) — enumerate checkbox five-state, radio three-state, date picker four-state, etc.
+- high-risk operations (§8.6)
+- exports (§8.7)
+- filters (§8.8) — "**the options of each group**" must be enumerated, never "one value represents the group"
+- search (§8.9) — one case per supported field
+- field-driven display (§8.10) — empty / null / missing field need three separate cases (different semantics)
 
-#### 反模式（禁止）
+#### Anti-patterns (forbidden)
 
-- ❌ 4 active tabs 只写 1 条"点击 Unfulfilled"就声称覆盖了 §8.3 ③
-- ❌ Filter 选项有 5 个 enum 值只测 1 个就声称覆盖了"每组的选项"
-- ❌ checkbox 5 态写 1 句"勾选行为正常"概括过去
-- ❌ 用"逻辑同构"为由合并多个枚举值的 case
+- four active tabs, one case "click Unfulfilled", claimed as covering §8.3 ③
+- a filter group with five enum values, one tested, claimed as covering "the options of each group"
+- checkbox five-state compressed into "checking behaves normally"
+- merging several enumerated values under "logically isomorphic"
 
-#### 衍生原则
+#### Why this exists
 
-本节衍生自 [`../../references/catalog-management.md` §0](../../references/catalog-management.md) "测试断言以用例设计为真值"：每个枚举值都是用例设计真值的一部分。省略 = 用实现的"逻辑同构"假设替代设计——即放任了一个未来某个 enum 值映射错时测不出的盲区。
+Derived from [`../../references/catalog-management.md` §0](../../references/catalog-management.md)
+"the case design is the source of truth for assertions": every enum value is part of that truth.
+Omitting one substitutes an implementation assumption for design — leaving a blind spot that stays
+silent when a future enum value maps wrongly.
 
-#### 不可覆盖项的处理
+#### Unguardable items
 
-如某条覆盖项确实因技术或业务原因无法验证（例：Coming soon 占位 tab 不可点击 → §8.3 ③ "点击后结果集" 不适用，但 §8.3 ⑧ "不支持 tab 行为" 适用），必须在 functional markdown 的 `## 风险与覆盖缺口` 段显式声明，**不允许默默跳过**。
+When an item truly cannot be verified for technical or business reasons (e.g. a "Coming soon"
+placeholder tab cannot be clicked, so §8.3 ③ does not apply while §8.3 ⑧ does), state it explicitly
+under `## 风险与覆盖缺口`; **silently skipping is not allowed**.
 
-`qa-design-review` 会按 §8.x 逐条强制 checklist——任一覆盖项缺失 → review 结论必须 `Revise`。
+`qa-design-review` enforces §8.x item by item — a missing coverage item forces a `Revise` verdict.
 
-### 7. Case 设计与实现的边界（双向隔离，硬要求）
+### 7. The boundary between case design and implementation (two-way isolation, hard requirement)
 
-Case 设计是 PRD + catalog + design 的纯粹产物，与实现层（代码、spec、yaml）**双向脱钩**。
+Case design is a pure product of PRD + catalog + design, and is **decoupled both ways** from the
+implementation layer (code, specs, yaml).
 
-- **输入端**（§7.1）：写 case 时不读前后端代码；详见 [`../../references/design/functional-cases.md` §4.5](../../references/design/functional-cases.md)
-- **输出端**（§7.2）：case 内容不写实现层信息；详见 [`../../references/design/functional-cases.md` §4.4](../../references/design/functional-cases.md)
+- **Inbound** (§7.1): do not read frontend or backend code while writing cases; see [`../../references/design/functional-cases.md` §4.5](../../references/design/functional-cases.md)
+- **Outbound** (§7.2): cases carry no implementation-layer information; see [`../../references/design/functional-cases.md` §4.4](../../references/design/functional-cases.md)
 
-#### 7.1 输入端纯净（不读代码）
+#### 7.1 Clean inbound (no code reading)
 
-`qa-case-design` 执行时**只允许**读：PRD / 设计稿 / 历史知识库 / catalog seed / 现有 functional 用例基线。
+`qa-case-design` may read only: the PRD, design references, the historical knowledge base, catalog
+seeds and the existing functional baseline.
 
-**禁止**读：
+**Never read**:
 
-- ❌ `apps/frontend/` / `apps/backend/` / `apps/contracts/` 源代码
-- ❌ Playwright spec / HTTPRunner yaml 实际内容
-- ❌ 已有 spec 跑出来的 RED/GREEN 状态
-- ❌ Agent 探索代码库返回的"BE 未实现 X"等结论
+- frontend, backend or contract source code
+- Playwright specs or HTTPRunner yaml
+- RED/GREEN state of existing specs
+- conclusions from code exploration such as "the BE does not implement X"
 
-**为什么**：case 参考代码事实 → case 退化为"实现现状的镜子" → 失去发现 PRD vs 实现 gap 的能力。
+**Why**: cases that mirror code facts become a mirror of the current implementation and lose the
+ability to find the gap between PRD and implementation.
 
-完整规则、为什么、反模式、与执行层边界 → §4.5。
+#### 7.2 Clean outbound (no implementation-layer information)
 
-#### 7.2 输出端纯净（不写实现层信息）
+**Core principle**: a case is the basis for testing, not a message board for implementation state.
+Case rows (title, preconditions, steps, expected result) may contain only:
 
-**核心原则**：Case 是测试的依据，不是实现状态的留言板。case 行内容（标题 / 前置条件 / 步骤 / 预期结果）只允许包含：
+1. **PRD truth** (business rules, expected behavior, field semantics, display copy, including a `Coming soon` limitation the PRD states)
+2. **catalog data state** (a `data_insufficient` note is legal)
+3. **test-technique conventions** (four-layer assertions, seed markers, owner)
+4. **design-input state** (an explicit `design missing` note)
 
-1. **PRD 真值**（业务规则、AC 期望行为、字段语义、显示文案，含 PRD 文档明示的 `Coming soon` 阶段限制）
-2. **catalog 数据状态**（`data_insufficient` 标注合法）
-3. **测试技术规范**（R4 逐条断言、seed 标记、归属）
-4. **设计稿输入状态**（`design 缺失` 明示）
-
-**禁止**写入 case 内容的实现层污染词：
+Forbidden pollution words in case content:
 
 ```
-❌ bug_sentinel             ❌ 今日 RED / 今日 GREEN
-❌ BE 未实现 / BE 静默丢弃    ❌ BE 待补齐 / BE 缺字段
-❌ FE 未渲染 / FE_NI         ❌ frontend_not_implemented
-❌ backend_not_implemented   ❌ pending-qa-skip
-❌ Coming soon → bug_sentinel（复合）
-❌ 负责人 决策本期不实现       ❌ PR #N 删除 dead param
-❌ 测试时如果 BE 没补齐        ❌ 当 FE 落地后
+- bug_sentinel            - RED today / GREEN today
+- BE not implemented      - BE silently dropping
+- BE to be completed      - BE missing field
+- FE not rendered         - frontend_not_implemented
+- backend_not_implemented - pending-qa-skip
+- Coming soon -> bug_sentinel (compound)
+- owner decided not to implement this round
+- PR #N removed the dead param
+- if the BE is not ready during testing
+- once the FE lands
 ```
 
-#### `Coming soon` vs `bug_sentinel` 边界
+#### `Coming soon` vs `bug_sentinel`
 
-| 标注 | 来源 | 是否可入 case |
+| Label | Source | Belongs in a case |
 |---|---|---|
-| `Coming soon` | **PRD 文档明示** | ✅ 可——是 PRD 当下真值 |
-| `bug_sentinel` | **执行层观察**（实现没跟上 PRD）| ❌ 不可——execution 阶段状态 |
+| `Coming soon` | stated by the PRD | yes — it is the PRD's current truth |
+| `bug_sentinel` | an execution-layer observation (implementation lags the PRD) | no — that is execution-stage state |
 
-判别：去 PRD 原文搜该字段"本期状态"——如果 PRD 没写 `Coming soon`，case 里也不能出现。
+Test: search the PRD for that field's current state. If the PRD does not say `Coming soon`, the case
+cannot say it either.
 
-#### Execution-state 标签的承接处（**不在** functional 文档里）
+#### Where execution-state labels belong (**not** in functional documents)
 
-`tests/qa/functional/` 下文档**全文**（含风险段）都不写 execution-state——execution-state 标签必须留给以下产物：
+Nothing under `tests/qa/functional/` — risk section included — carries execution state. It belongs to:
 
-- step-01 `qa-execution-design` 产出的 manifest（路径与命名详见 `qa-execution-design` SKILL `输出` 一节）
-- 后续 step 执行阶段的 result / report（如 step-04 `qa-execution` / step-06 `qa-report`；具体 step prompt 见 `flows/qa/step-prompts/`）
-- risk register / ADR
+- the manifest produced by `qa-execution-design`
+- the result and report artifacts of the execution stages (`qa-execution`, `qa-report`; step prompts under `flows/qa/step-prompts/`)
+- the risk register or ADR
 
-functional 文档的风险段**只允许**写 design 阶段视角的 risk：design 缺失 / catalog `data_insufficient` / PRD 内部歧义 / PRD 明示的 `Coming soon` 阶段限制 / 历史 ADR risk。详见 [`../../references/design/functional-cases.md` §4.4](../../references/design/functional-cases.md)。
+The functional risk section may only carry design-stage risk: missing design, catalog `data_insufficient`,
+PRD-internal ambiguity, a `Coming soon` limitation stated by the PRD, historical ADR risk.
 
-#### 反模式速查
+#### Quick anti-pattern check
 
-- ❌ 前置条件写 `Coming soon → BE 静默丢弃 → bug_sentinel`
-- ❌ 预期结果写 `BE 补齐字段后用例自然 GREEN`
-- ❌ 标题写 `(BE 未实现) 按 X 筛选`
-- ❌ 备注写 `负责人 2026-04-17 决策本期不实现`
+- preconditions reading `Coming soon -> BE silently drops -> bug_sentinel`
+- expected result reading "the case turns GREEN once the BE adds the field"
+- a title reading "(BE not implemented) filter by X"
+- a note reading "owner decided on 2026-04-17 not to implement this round"
 
-#### 衍生原则
+### 8. Owner selection
 
-与 `catalog-management.md` §0 互为镜像：
+#### `Playwright`
 
-- §0：测试**断言值**以用例设计为真值，不被实现污染
-- §7：用例**内容本身**以 PRD + catalog + design 为来源，不被实现污染
+When the core assertions come from page rendering, interaction, page-level linkage, state changes,
+cross-page navigation or user-visible layout and visual feedback.
 
-两者合在一起 = **case 设计完全脱离实现层**。
+#### `HTTPRunner`
 
-`qa-design-review` 会按 §4.4 黑名单逐 case 扫描——任一污染词命中 → review 结论必须 `Revise`。
+When the core assertions come from data correctness, field values, enum mapping, aggregation results,
+statistics definitions, nullable/fallback logic or permission and validation rules.
 
-## 建议执行归属规则
+#### `Pytest`
 
-### `Playwright`
+When the assertions belong to the API layer but need Python (external services, polling imports,
+custom fields) that YAML cannot express. It is a first-class API runner, not a fallback.
 
-适用于核心断言主要来自：
+#### `Playwright + HTTPRunner`
 
-- 页面展示
-- 用户交互
-- 页面联动
-- 页面状态变化
-- 跨页面导航
-- 用户可见布局或视觉反馈
+When the case affects both user-visible results and data correctness.
 
-### `HTTPRunner`
+#### `Manual`
 
-适用于核心断言主要来自：
+Only for what cannot be automated now, has too little automation value or depends too heavily on the
+environment. `Manual` is never the default.
 
-- 数据正确性
-- 字段值校验
-- 枚举映射
-- 聚合结果
-- 统计口径
-- nullable / fallback 逻辑
-- 权限 / 校验规则
+## Output structure
 
-### `Playwright + HTTPRunner`
+1. baseline documents
+2. inputs
+3. review outcome
+4. functional cases
+5. risks and uncovered areas
+6. maintenance note
 
-适用于既影响用户可见结果，又强依赖数据正确性的场景。
+## Output when updating existing cases
 
-### `Manual`
+At minimum:
 
-仅用于当前不适合自动化、自动化价值过低或环境依赖过重的场景。不得把 `Manual` 当作默认归属。
+### Baseline documents
 
-## 输出结构
+- document path
+- current coverage
+- scan result of related historical documents: what is covered, what needs `Update`, what needs `Add`
 
-本 skill 的输出建议统一采用以下结构：
+### Inputs
 
-1. 基线文档
-2. 输入资料
-3. Review 结论
-4. 功能测试用例
-5. 风险和不覆盖项
-6. 维护建议
+- PRD path
+- design references path
+- knowledge base path or reference
 
-## 更新现有 functional 用例时的输出格式
-
-当 `tests/qa/functional/` 下已经存在对应 US、模块或功能范围的测试用例时，输出应至少包含以下内容：
-
-### 基线文档
-
-- 文档路径
-- 文档当前覆盖范围
-- 相关历史 `qa/functional` 文档扫描结果
-  - 哪些需求点已覆盖
-  - 哪些需求点需要 `Update`
-  - 哪些需求点需要 `Add`
-
-### 输入资料
-
-- PRD 路径
-- 设计稿 / 设计文档路径
-- 历史知识库路径或引用说明
-
-### Review 结论
+### Review outcome
 
 - `Keep`
 - `Update`
 - `Add`
 
-### 风险和不覆盖项
+### Risks and uncovered areas
 
-- 新增风险
-- 已消除风险
-- 当前仍不覆盖的范围
+- new risks
+- resolved risks
+- what remains uncovered
 
-### 维护建议
+### Maintenance note
 
-- 继续在原文档维护
-- 或重组 / 新建文档，并说明原因
+- keep in the same document, or restructure / create a new one, with the reason
 
-## 功能测试用例推荐字段
+## Recommended case fields
 
-功能测试用例建议至少包含以下字段：
+- case id
+- source
+- scenario type
+- title
+- priority
+- preconditions
+- steps
+- expected result
+- suggested execution owner
 
-- 用例 ID
-- 来源
-- 场景类型
-- 标题
-- 优先级
-- 前置条件
-- 步骤
-- 预期结果
-- 建议执行归属
+When the team already has a fixed template, follow the repository's existing template first.
 
-如果当前团队已有固定模板，应优先沿用仓库现有模板。
+## Risks and uncovered areas requirements
 
-## 风险和不覆盖项要求
+This stage must explicitly record:
 
-本阶段必须显式记录：
+- which risks come from missing inputs
+- which design detail cannot be verified yet
+- which cross-domain knowledge is only weakly checked
+- which scope is out of this round
+- what must wait for development before execution design
 
-- 哪些风险是由输入缺失导致的
-- 哪些设计细节暂时无法验证
-- 哪些跨域知识当前只做了弱校验
-- 哪些范围不在本轮覆盖内
-- 哪些内容需要等开发完成后再进入执行设计
+Missing inputs, unreachable knowledge or an unfinalized design may never be swallowed silently.
 
-不允许把缺失输入、历史知识未接入或设计未定稿的情况默默吞掉。
+## Performance-monitoring coverage
 
-## 性能监控覆盖
+Authoritative rules: [`references/core/performance-monitoring.md`](../../references/core/performance-monitoring.md).
+At design time this skill must:
 
-权威规则见 [`references/core/performance-monitoring.md`](../../references/core/performance-monitoring.md)。本 skill 在设计阶段必须做的事：
+- list the **user-visible pages** this feature touches (standalone routes and new tabs count)
+- compare against `tests/performance/lighthouse/pages.<feature>.ts` and mark anything missing as "register during automation"
+- backend endpoints enter HTTPRunner rt monitoring by default (≤ 700 ms), so no separate suggestion is needed here; exemptions (long polling, SSE, file download) must be called out in the case design
 
-- 列出本次 feature 涉及的**用户可见页面**清单（独立路由、新 tab 都算）
-- 比对 `tests/performance/lighthouse/pages.<feature>.ts` 是否已登记；缺失项在交付物里标记 "需在 automation 阶段登记"
-- 后端 endpoint 默认进入 HTTPRunner rt 监控（≤ 700ms），无需在设计阶段单独建议；豁免类型（长轮询、SSE、文件下载）需在 case 设计中显式注明
+Soft constraint: the reviewer checks these two points in `qa-design-review`; missing them is reported but
+does not block completion of case-design.
 
-软约束——reviewer agent 在 `qa-design-review` 阶段会扫这两点；本步漏掉会被指出但不阻塞当前 case-design 节点完成。
+## Completion criteria
 
-## 完成标准
+### Flow layer (five-step outputs)
 
-仅当以下条件全部满足时，本 skill 才能视为完成：
+- `tests/qa/functional/<domain>/00-main-flows.md` exists (Step 1)
+- `tests/qa/functional/<domain>/00-prd-coverage.md` exists with no unreconciled `gap` (Step 4)
+- every main flow has a matching E2E case under `### 1. 端到端主流程` (Steps 1 and 2 correspond one to one)
+- every `01-<module>.md` carries the four H3 sections
 
-### 流程层（5 步硬流程产出物）
+### Content layer (per-case quality)
 
-- 已产出 `tests/qa/functional/<domain>/00-main-flows.md`（Step 1 PRD 主流程清单）
-- 已产出 `tests/qa/functional/<domain>/00-prd-coverage.md`（Step 4 PRD 逐句追溯矩阵），无 `gap` 未登记
-- 每条 main-flows 都能在 functional 文件 `### 1. 端到端主流程` section 找到对应 E2E case（Step 1 与 Step 2 一一对应）
-- 每份 `01-<module>.md` 含 4 个 H3 section（详见上文"文件内 4 个 H3 section 结构"）
+- PRD, design references and the knowledge base were checked
+- related historical functional files were scanned and existing coverage stated
+- the existing baseline was reused, or the reason for a new/restructured document is stated
+- `Keep / Update / Add` classification is done
+- cases are written (four-layer AC plus at least two failure preconditions; E2E cases also meet the E2E strengthening rules in [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1)
+- risks and uncovered areas are written
+- every case carries a suggested execution owner
+- the page list and the Lighthouse registration delta are stated
+- no API cases or automation mapping were produced early
+- the output is ready for the requester to review
 
-### 内容层（每条 case 质量）
-
-- 已检查 PRD、设计稿 / 设计文档和历史知识库输入
-- 已检查相关历史 `tests/qa/functional/` 文件，并明确当前需求点的既有覆盖情况
-- 已定位并复用现有 functional 用例基线，或明确说明为什么必须新建 / 重组
-- 已完成 `Keep / Update / Add` 分类
-- 已产出功能测试用例（4 层 AC + ≥ 2 失败前提，E2E case 额外满足 [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1 E2E 强化要求）
-- 已产出风险和不覆盖项
-- 每条功能测试用例都已补充建议执行归属
-- 已对照性能监控覆盖小节列出本 feature 的页面清单与 lighthouse 登记差集
-- 未提前产出接口测试用例或自动化映射
-- 输出内容已准备好供用户 review
-
-功能测试文档更新完成后，运行：
+Once the documents are updated:
 
 - `scripts/qa.sh complete <feature> case-design --artifact <path> [...]`
 
-> 本项目增强：`complete case-design` 成功后会**自动生成一份合并 HTML 用例**（`scripts/gen-cases-report.py <feature>` → `tests/qa/reports/<feature>/<feature>-cases-review.html`）交用户 review，无需手动触发。生成失败只告警、不阻断门禁。
+> Enhancement in this repository: after a successful `complete case-design`, a merged HTML case
+> review is generated automatically (`scripts/gen-cases-report.py <feature>` →
+> `tests/qa/reports/<feature>/<feature>-cases-review.html`). Generation failures only warn; they do not
+> block the gate.
 
-## 禁止事项
+## Prohibited
 
-执行本 skill 时，不要做以下事情：
+- writing API cases under `tests/qa/functional/`
+- writing automation mapping under `tests/qa/functional/`
+- producing Playwright / HTTPRunner detail early
+- ignoring the existing baseline
+- creating a parallel document for no reason
+- treating `Manual` as the default owner
+- pretending coverage is sufficient while inputs are clearly missing
+- skipping risks and uncovered areas
+- **skipping any of the five hard steps**
+- **reordering the four H3 sections**
+- **treating "design pending" as a reason not to write a case** (write a skeleton plus a `设计输入：xxx` note)
+- **writing an E2E composite case as a chain of atomic cases** (see [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1)
 
-- 不要把接口测试用例写进 `tests/qa/functional/`
-- 不要把自动化映射写进 `tests/qa/functional/`
-- 不要提前生成 Playwright / HTTPRunner 方案细节
-- 不要忽略已有 US 的 functional 用例基线
-- 不要无理由新建平行文档
-- 不要把 `Manual` 作为默认归属（详见上文"反模式"）
-- 不要在输入明显缺失时仍假装覆盖充分
-- 不要跳过风险和不覆盖项
-- **不要跳过 5 步硬流程的任意一步**（详见上文"设计流程"反模式段）
-- **不要颠倒 4 个 H3 section 顺序**（section 顺序 = 读者认知顺序，不允许调换）
-- **不要把 "design 待定" 当作不写 case 的理由**（应写 skeleton + `设计输入：xxx` 标注）
-- **不要把 E2E composite case 写成 atomic case 的串联**（详见 [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1 E2E 强化要求）
+## Boundaries with other sub-skills
 
-## 与其他 sub-skill 的边界
-
-- `qa-gap-analysis`
-  负责在测试设计前识别 PRD、设计和知识库之间的差异、模糊点和历史风险
-
-- `qa-design-review`
-  负责 review 本阶段产出的功能测试用例、风险和不覆盖项
-
-- `qa-execution-design`
-  负责开发完成后，基于已 review 的功能测试用例补接口测试用例、字段覆盖矩阵、自动化映射和执行清单
-
-- `qa-automation`
-  负责把已 review 的执行设计结果转成 Playwright 和 HTTPRunner
-
-- `qa-execution`
-  负责执行自动化
-
-- `qa-report`
-  负责测试报告和发布结论
+- `qa-gap-analysis`: finds gaps, ambiguities and historical risk between PRD, design and knowledge before design starts
+- `qa-design-review`: reviews the cases, risks and uncovered areas produced here
+- `qa-execution-design`: after development, adds API cases, the field matrix, automation mapping and execution checklists
+- `qa-automation`: turns the reviewed execution design into Playwright and HTTPRunner
+- `qa-execution`: runs the automation
+- `qa-report`: produces the report and release verdict

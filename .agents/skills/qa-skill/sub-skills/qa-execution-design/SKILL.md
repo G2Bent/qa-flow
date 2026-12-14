@@ -5,44 +5,45 @@ description: Use when QA needs to turn reviewed functional test cases and implem
 
 # qa-execution-design
 
-## 定位
+## Positioning
 
-`qa-execution-design` 负责开发完成后的完整执行设计。
+`qa-execution-design` owns the complete execution design after development finishes.
 
-它基于已 review 的功能测试用例和真实实现，产出：
+Based on the reviewed functional cases and the real implementation it produces:
 
-- 完整接口测试用例
-- 完整字段覆盖矩阵
-- 自动化文件映射
-- Playwright / HTTPRunner 执行清单
-- execution profile 计划
+- complete API test cases
+- a complete field coverage matrix
+- the automation file mapping
+- the Playwright / HTTPRunner execution checklist
+- the execution profile plan
 
-Profile 定义和 smoke baseline 规则见 `qa-skill/SKILL.md`。
+Profile definitions and smoke-baseline rules live in `qa-skill/SKILL.md`.
 
-## 核心职责
+## Core responsibilities
 
-1. 所有优先级的 functional case 都必须有执行归属
-2. 所有关键字段都必须进入 `field_matrix`
-3. 所有 `must_automate` 项都必须进入自动化计划或 blocker
-4. 输出必须支持后续 `qa.sh` 做硬门禁检查
+1. every functional case of any priority must have an execution owner
+2. every key field must enter the `field_matrix`
+3. every `must_automate` item must enter the automation plan or a blocker
+4. the output must support the hard gates that `qa.sh` runs later
 
-## 输入与输出路径
+## Input and output paths
 
-### 输入：functional case 来源
+### Input: where functional cases come from
 
-functional case 的唯一事实源是 `tests/qa/functional/`，按以下规则定位：
+The single source of truth for functional cases is `tests/qa/functional/`; locate them like this:
 
-1. 先读取 `tests/qa/functional/README.md` 了解目录结构
-2. 按 `{domain}/{module}/` 定位当前 feature 对应的模块子目录
-3. 读取模块子目录下所有 `.md` 文件中的 10 列标准表格作为 functional case 基线
-4. 读取 catalog `tests/qa/test-data/seeds/catalog.json` 拿到 case 引用的真值数据
-5. 若 discovery 快照存在（`tests/e2e/seeds/current.json`），同时读取以获取 drift / 缺口标记
+1. read `tests/qa/functional/README.md` for the directory layout
+2. locate the module subdirectory for this feature via `{domain}/{module}/`
+3. read the standard 10-column tables in every `.md` file under the module subdirectory as the functional baseline
+4. read the catalog `tests/qa/test-data/seeds/catalog.json` for the data the cases cite
+5. when a discovery snapshot exists (`tests/e2e/seeds/current.json`), read it as well for drift and gap markers
 
-不允许从其他位置读取功能用例。
+Functional cases may not be read from any other location.
 
-### 输出：execution design 产物
+### Output: execution design artifacts
 
-执行设计产物与功能用例**放在同一个 feature 目录**，按阶段编号，不为执行设计另开一个 API 专用目录：
+Execution design artifacts live **in the same feature directory** as the functional cases, numbered by
+stage; do not open a separate API-only directory:
 
 ```
 tests/qa/functional/<feature>/
@@ -51,35 +52,35 @@ tests/qa/functional/<feature>/
   01-gap-analysis.md
   02-functional-cases.md
   03-case-review-design.md
-  04-execution-manifest.json      ← 本节点产出（machine-readable）
-  05-execution-design.md          ← 本节点产出（执行设计文档）
+  04-execution-manifest.json      ← produced by this node (machine-readable)
+  05-execution-design.md          ← produced by this node (the execution design document)
   06-case-review-execution.md
 ```
 
-`complete` 时显式传路径：`--artifact 05-execution-design.md --manifest 04-execution-manifest.json`。
+Pass the paths explicitly on `complete`: `--artifact 05-execution-design.md --manifest 04-execution-manifest.json`.
 
-## 前置条件
+## Prerequisites
 
-使用本 skill 前，以下条件必须满足：
+Before using this skill, all of these must hold:
 
-1. `qa-case-design` 已完成
-2. 功能测试用例已通过 `Design review`
-3. 已读取 `tests/qa/functional/README.md`，了解目录结构
-4. 已定位到 `tests/qa/functional/{domain}/{module}/` 下的 functional case 基线
-5. 当前功能已有真实实现可供分析
-6. 已能读取当前页面行为、接口结构、响应字段和数据模型
-7. `qa-skill` 总控已明确进入 `Execution gate`
-8. 已运行：
+1. `qa-case-design` has finished
+2. the functional cases have passed `Design review`
+3. `tests/qa/functional/README.md` has been read for the directory layout
+4. the functional baseline under `tests/qa/functional/{domain}/{module}/` has been located
+5. the feature has a real implementation to analyze
+6. current page behavior, API structure, response fields and data model are readable
+7. `qa-skill` has moved the workflow into the `Execution gate`
+8. these have been run:
    - `scripts/qa.sh enter <feature> execution-design [--frontend] [--backend]`
    - `scripts/qa.sh route <feature>`
 
-若上述条件不满足，应停止执行，并明确说明缺失项。
+If any condition fails, stop and state the missing items explicitly.
 
-## 硬性规则
+## Hard rules
 
-### 1. 所有 functional case 都必须有执行归属
+### 1. Every functional case must have an execution owner
 
-每条 functional case 最终都必须归属到以下之一：
+Every functional case must finally be assigned to one of:
 
 - `Playwright`
 - `HTTPRunner`
@@ -87,46 +88,47 @@ tests/qa/functional/<feature>/
 - `Manual`
 - `Blocked`
 
-不允许出现无归属 case。
+A case without an owner is not allowed.
 
-### 1A. Playwright 归属必须细化到一条 case 对应一个 test
+### 1A. Playwright ownership must resolve to one case per test
 
-对最终执行归属为：
+For functional cases finally owned by:
 
 - `Playwright`
 - `Playwright + HTTPRunner`
 
-的 functional case，执行设计阶段必须满足：
+the execution design stage must satisfy:
 
-- 每条 case 都映射到一个独立的 Playwright `test(...)`
-- 不允许多条 functional case 共享同一个 Playwright `test_title`
-- 自动化映射必须写明 `file + test_title`
-- 不允许只写一个笼统的 spec 文件名
+- every case maps to its own Playwright `test(...)`
+- several functional cases may not share one Playwright `test_title`
+- the automation mapping must state `file + test_title`
+- a vague spec file name alone is not enough
 
-文件粒度要求：
+File granularity:
 
-- spec 文件按子模块组织
-- 一个子模块一个文件
-- 不要求“一条 case 一个文件”
+- spec files are organized by sub-module
+- one sub-module, one file
+- "one case, one file" is not required
 
-推荐示例：
+Recommended examples:
 
 - `order-list-search.spec.ts`
 - `order-list-filter.spec.ts`
 - `order-list-delete.spec.ts`
 - `order-detail-timeline.spec.ts`
 
-也就是说，允许“同一子模块多个 case 进入同一个 spec 文件”，但每条 case 仍必须有自己独立的 `test_title`。
+That is: several cases of one sub-module may share a spec file, but every case still needs its own
+`test_title`.
 
-### 2. 接口测试用例必须逐字段设计
+### 2. API test cases must be designed field by field
 
-不得只写：
+Writing only these is not acceptable:
 
-- 请求成功
-- 返回 200
-- 字段存在
+- the request succeeds
+- the response is 200
+- the field exists
 
-必须逐字段覆盖：
+Cover field by field:
 
 - required
 - type
@@ -138,9 +140,9 @@ tests/qa/functional/<feature>/
 - aggregation
 - consistency
 
-### 3. 必须输出完整字段覆盖矩阵
+### 3. A complete field coverage matrix must be produced
 
-每个关键字段都必须写明：
+Every key field must state:
 
 - `field_path`
 - `data_type`
@@ -154,50 +156,63 @@ tests/qa/functional/<feature>/
 - `status`
 - `blocked_reason`
 
-### 4. execution profile 只影响运行，不影响设计范围
+### 4. The execution profile affects running only, not design scope
 
-Profile 定义见 `qa-skill/SKILL.md`。设计时必须按完整覆盖设计，不允许因为后续只跑 `quick` 而缩减字段或用例。
+Profile definitions are in `qa-skill/SKILL.md`. Design for complete coverage; never shrink fields or
+cases because a later run only uses `quick`.
 
-### 5. 必须消费 catalog + seed verification 结果
+### 5. Catalog plus seed-verification results must be consumed
 
-数据层规则见 `references/catalog-management.md`。catalog `tests/qa/test-data/seeds/catalog.json` 是测试数据 source of truth；真实环境只用于 drift 核对（`tests/e2e/seeds/discover.ts`）。执行设计必须：
+Data-layer rules live in `references/catalog-management.md`. The catalog
+`tests/qa/test-data/seeds/catalog.json` is the source of truth for test data; a real environment is
+used only for drift checks (`tests/e2e/seeds/discover.ts`). The execution design must:
 
-- 读取 catalog `<domain>.json`，将每个 functional case 关联到具体 seed key
-- 读取 `tests/e2e/seeds/current.json` 的 `unmatched[]`（catalog 也无法覆盖的 seed key），把对应 case 标 `data_insufficient: true` 或 `Blocked`（按 `data_insufficient_cases` / `environment_blocked_cases` 规则区分）
-- 在 field_matrix 中标注数据来源（取值集合）：`catalog` / `setup-api` / `mock:boundary`
-  - `catalog`：默认值，spec 通过 typed loader 引用 catalog 字段
-  - `setup-api`：测试自己 setup-api 注入的独立 fixture
-  - `mock:boundary`：仅 401 / null / empty 等真实 API 无法触发的边界场景
-- field_matrix 字段断言期望值优先引用 catalog 中的 `displayXxx` 真值
+- read the catalog `<domain>.json` and relate every functional case to a concrete seed key
+- read the `unmatched[]` of `tests/e2e/seeds/current.json` (seed keys even the catalog cannot cover) and mark the matching case `data_insufficient: true` or `Blocked` (following the `data_insufficient_cases` / `environment_blocked_cases` rules)
+- label the data origin (the value set) in the field_matrix: `catalog` / `setup-api` / `mock:boundary`
+  - `catalog`: the default — the spec references catalog fields through the typed loader
+  - `setup-api`: an independent fixture the test injects itself
+  - `mock:boundary`: boundaries a real API cannot trigger, such as 401 / null / empty
+- prefer catalog `displayXxx` truth values as the expected values of field assertions
 
-若 catalog 不存在对应 domain 的 `<domain>.json`，应在 blocker 中说明"catalog 缺失"，回到上游补 catalog 再继续；不要在 execution-design 阶段临时凭空写期望值。
+If no `<domain>.json` exists for that domain, state "catalog missing" as a blocker, go back upstream to
+add the catalog and then continue; never invent expected values on the fly during execution design.
 
-### 6. Layer 1/2 wire-level 落 field_matrix，不回写 functional md
+### 6. Layer 1/2 wire-level detail lands in the field_matrix, never written back into the functional md
 
-functional md 的 Layer 1/2 是 `qa-case-design` 的**行为级终态**（触发什么查询 + 带什么条件 + 调用次数 + 成功与否 + 结果满足什么）。本阶段对它的处理是**只读不写**：
+The Layer 1/2 of the functional md is the **behavior-level end state** produced by `qa-case-design`
+(which query, with what conditions, call count, success or not, what the result satisfies). This stage
+treats it as **read-only**:
 
-- **读** functional md 的行为级 Layer 1/2 + 真实实现，把对应 **wire-level**（operation 名 / `variables.*` 入参路径 / `data.*` 响应路径 / status code / `body.errors`）落到**独立的 field_matrix**（`tests/qa/api/{domain}/`），按 `case_id` 关联
-- **不回写** functional md 的 Layer 1/2——它永远保持行为级，不被 wire-level 覆盖（与本 skill §"执行设计产物不得写入 tests/qa/functional/" 一致）
-- 下游 `qa-automation` 生成断言时：wire-level（operation / 字段路径 / 响应值）取自 field_matrix，行为级意图 + Layer 3/4 DOM 断言取自 functional md
+- **read** the behavior-level Layer 1/2 of the functional md plus the real implementation, and put the
+  corresponding **wire-level** detail (operation name / `variables.*` input paths / `data.*` response
+  paths / status code / `body.errors`) into an **independent field_matrix** (`tests/qa/api/{domain}/`),
+  associated by `case_id`
+- **never write back** into the functional md's Layer 1/2 — it stays behavior-level and is never
+  overwritten with wire-level detail (consistent with this skill's "execution design artifacts must not
+  be written into tests/qa/functional/")
+- downstream `qa-automation` takes wire-level detail (operation / field path / response value) from the
+  field_matrix, and the behavior-level intent plus Layer 3/4 DOM assertions from the functional md
 
-本条与 [`../../references/core/assertion-strength.md` §1](../../references/core/assertion-strength.md) 阶段分配、[`../../references/process/case-design-workflow.md` §1.5](../../references/process/case-design-workflow.md) 衔接契约一致。
+This matches [`../../references/core/assertion-strength.md` §1](../../references/core/assertion-strength.md)
+stage allocation and the handoff contract in [`../../references/process/case-design-workflow.md` §1.5](../../references/process/case-design-workflow.md).
 
-## 输出要求
+## Output requirements
 
-执行本 skill 时，必须输出：
+When running this skill, produce:
 
-1. 完整执行设计文档
-2. 完整字段覆盖矩阵
-3. 自动化文件映射
-4. execution profile 计划
-5. 机器可读 manifest
+1. the complete execution design document
+2. the complete field coverage matrix
+3. the automation file mapping
+4. the execution profile plan
+5. the machine-readable manifest
 
-## 完成检查清单
+## Completion checklist
 
-- 所有优先级 functional case 均有执行归属
-- 所有 `Playwright` / `Playwright + HTTPRunner` case 均已细化到独立 `test_title`
-- 所有关键字段均已进入 `field_matrix`
-- 所有 `blocked` 均有理由
-- 所有 `must_automate` 项均已进入自动化计划或 blocker
-- 默认 profile 已标记为 `full`
-- 文档与 manifest 一致
+- every functional case of any priority has an execution owner
+- every `Playwright` / `Playwright + HTTPRunner` case is resolved to its own `test_title`
+- every key field is in the `field_matrix`
+- every `blocked` item has a reason
+- every `must_automate` item is in the automation plan or a blocker
+- the default profile is marked `full`
+- document and manifest agree
