@@ -1,60 +1,63 @@
-# 横切断言清单（Shared Assertions）
+# Shared assertions
 
-> 适用于所有 domain。这些断言不针对某个具体功能，而是**任何表单/列表/开关都必须成立**的通用契约。
-> 写 case 时不需要为每条单独建 case —— 把对应断言**并进已有 case 的预期结果**即可；
-> lint 规则 C12 会检查含保存/提交动作的 case 是否断言了反馈。
+> Applies to every domain. These assertions are not about one feature: they are the generic contract that **any
+> form, list or toggle must satisfy**. You do not need a separate case per assertion — fold the matching assertion
+> **into the expected result of an existing case**. Lint rule C12 checks that any case performing a save or submit
+> asserts some feedback.
 >
-> 由来：2026-08-13 demo-b 复盘。当时几类问题现有 Layer 1–4 断言都抓不到：
-> Save 点了没反应（无 toast / 无内联报错 / 按钮也不置灰）、校验存在但完全不呈现、
-> 删除操作不触发 dirty 导致存不进去。这些都不是功能逻辑错，而是**反馈契约缺失**。
+> Origin: a retrospective where Layer 1–4 assertions caught none of these shapes — Save that did nothing (no toast,
+> no inline error, no disabled button), validation that existed but was never rendered, and a delete that never
+> marked the form dirty so it could not be saved. None of those are logic bugs; they are **missing feedback
+> contracts**.
 
-## §1 保存 / 提交必须有明确反馈
+## §1 A save or submit must produce explicit feedback
 
-任何「点 Save / 提交」的 case，预期结果必须落其中一项，**不允许「无反应」**：
+Any case that clicks Save or submits must land on one of these; **"nothing happened" is never acceptable**:
 
-| 情况 | 必须断言 |
+| Situation | What must be asserted |
 | --- | --- |
-| 保存成功 | 出现成功反馈（toast / 状态条消失 / 跳转），且刷新后回显新值 |
-| 校验失败被拦 | **出现内联报错文案**（指明哪个字段、为什么），或 Save 明确置灰不可点 |
-| 后端拒绝 | 出现失败反馈并可看到原因；页面不进入"看起来成功了"的状态 |
+| Save succeeded | success feedback appears (toast / banner clears / navigation), and a reload shows the new value |
+| Validation blocked it | **an inline error message appears** (naming the field and the reason), or Save is explicitly disabled |
+| The backend rejected it | failure feedback appears and the cause is visible; the page never enters a "looks saved" state |
 
-**反模式（判 FAIL）**：点 Save 后 `Unsaved changes` 一直挂着、无 toast、无内联报错、按钮不置灰、
-且不发任何请求 —— 用户完全无法得知为什么保存不了。
+**Anti-pattern (FAIL)**: after clicking Save, `Unsaved changes` stays up, no toast, no inline error, the button is
+not disabled, and no request is sent — the user has no way to learn why it cannot be saved.
 
-## §2 校验必须在输入处就地呈现
+## §2 Validation appears in place, at the input
 
-- 非法值 blur 后必须有内联报错，**不能等到点 Save 才静默失败**
-- 报错文案必须与该字段的说明文案口径一致（说明写「允许 `- . _`」，报错也要这么说）
-- 有下界/上界的数值输入：越界时必须提示允许范围，而不是只拒绝
+- after blur on an illegal value there must be an inline error; **do not wait for Save and fail silently**
+- the error wording must match the field's help text (if the help says "`- . _` are allowed", the error says the same)
+- numeric inputs with bounds must state the allowed range when out of range, not merely reject
 
-## §3 任何变更都必须标记为 dirty
+## §3 Every change marks the form dirty
 
-新增 / 修改 / **删除** 子项（自定义 header、规则行、列表项）都必须触发未保存提示，
-使该变更可以被单独保存。
+Adding, editing or **deleting** a sub-item (a custom header, a rule row, a list entry) must raise the unsaved
+prompt so the change can be saved on its own.
 
-**反模式（判 FAIL）**：删除一行后 `Unsaved changes` 不出现，导致删除无法保存、刷新后复原
-（必须同时改别的字段才能连带提交）。
+**Anti-pattern (FAIL)**: deleting a row raises no `Unsaved changes`, so the delete cannot be saved and a reload
+restores it (the user must edit some other field to sneak it in).
 
-## §4 前后端能力上限必须一致
+## §4 The frontend and backend limits must agree
 
-凡有「最多 N 个」的能力：
+Wherever "up to N" exists:
 
-- 前端拦截点必须等于后端实际上限（后端放开到 15，前端不能还卡在 10）
-- 页面文案里的数字必须与实际上限一致
-- 达上限时：正常入口置灰 **且** 直连路由/直接调接口同样被拒（前端置灰不等于后端拦住）
+- the frontend cutoff must equal the real backend limit (a backend that allows 15 while the frontend still stops at 10 is wrong)
+- the number in the page copy must match the real limit
+- at the limit: the normal entry is disabled **and** a direct route or a direct API call is rejected too (a greyed-out button is not the backend enforcing anything)
 
-**反模式（判 FAIL）**：按钮在 10 个时置灰、文案写 "up to 10 URLs"，但后端已支持 15 个，
-第 11–15 个只能绕过 UI 创建 —— 放开的容量用户用不到。
+**Anti-pattern (FAIL)**: the button greys out at 10 and the copy says "up to 10 URLs", while the backend already
+accepts 15, so entries 11–15 can only be created by bypassing the UI — the capacity you shipped is unreachable.
 
-## §5 列表摘要必须能反映所有订阅/配置维度
+## §5 A list summary must reflect every subscribed or configured dimension
 
-列表行的摘要若只展示部分维度，用户必须能从摘要判断出「还需不需要进详情页确认」。
-新增配置维度时，摘要要么同步展示，要么在文档里明确说明不展示。
+When a list row's summary shows only part of the dimensions, a user must still be able to tell from it whether
+they need to open the detail page. When you add a dimension, either show it in the summary or state explicitly in
+the docs that it is omitted.
 
-## §6 跨环境一致性
+## §6 Cross-environment consistency
 
-同一功能在不同环境（io / staging / production）的**文案与控件**应一致；
-不一致时必须在用例里标明环境适用性，不能默认单一口径。
+The same feature should present the **same copy and controls** across environments (io / staging / production);
+when it does not, the case must record which environment it applies to rather than assuming one wording.
 
-**实例**：staging 是 `Enable OAuth 2.0`，production 是 `Turn on OAuth 2.0`；
-production 列表显示 Custom headers、staging 不显示。跨环境跑同一套用例必然误报。
+**Example**: staging says `Enable OAuth 2.0`, production says `Turn on OAuth 2.0`; production's list shows custom
+headers, staging's does not. Running one case set across both environments will always misfire.
