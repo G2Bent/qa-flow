@@ -103,12 +103,33 @@ Two operational notes worth keeping:
 - The demo site's login page is at `/`, not `/login`, and its fields are `data-testid` based. A
   `qa.env` for this demo therefore sets `APP_LOGIN_PATH=/` plus the three `data-testid` selectors.
 
-## 7. What this run does not cover
+## 7. Language coverage at the time of this run
 
-- The reference documents under `.agents/skills/qa-skill/references/`, the workflow docs under `docs/`
-  and the step prompts under `flows/` are still written in Chinese; only the entry documents, skills,
-  templates and the doctor output are English so far.
-- The example artifacts (`02-functional-cases.md`, `result.md`, spec titles) are Chinese, because they
-  describe a Chinese-language demo product. They are output of the flow, not part of the framework.
-- `scripts/qa.sh` still emits Chinese for its own error and progress messages; the machine-readable
-  codes (`[CLOSE-GATE-n]`, `[PERF-*]`) are language-neutral.
+The framework's reader-facing layer is English: the three agent entry documents, all eight sub-skills, every
+reference document under `.agents/skills/qa-skill/references/`, the step prompts under `flows/`, the operator
+docs under `docs/`, and the `qa-doctor` output. Chinese heading and field names remain accepted everywhere the
+engine reads them, so mixed-language artifacts still parse.
+
+Still Chinese today, and deliberately so:
+
+- `README.zh-CN.md`, kept as the Chinese mirror of the README
+- the engine-internal messages in `scripts/qa.sh`, `scripts/qa-gates.py`, `scripts/qa-flow-selftest.py` and the
+  report generators — the machine-readable codes (`[CLOSE-GATE-n]`, `[PERF-*]`, `[F-MATRIX]`) are
+  language-neutral, the prose around them is not yet translated
+- the example artifacts (`tests/qa/functional/rednote-lite/02-functional-cases.md`, `result.md`, the Playwright
+  spec titles), which describe a Chinese-language demo product and are outputs of the flow rather than part of it
+
+## 8. Reproducing this run
+
+```bash
+python3 scripts/qa-doctor.py
+python3 scripts/qa-flow-selftest.py
+bash scripts/qa.sh lint-docs
+python3 scripts/gen-cases-report.py --check rednote-lite
+python3 scripts/derive-obligations.py rednote-lite
+cd examples/rednote-lite && npm run dev            # API :4000, frontend :5173
+cd tests/e2e && npx playwright test specs/rednote-lite --workers=1
+.venv/bin/python -m pytest tests/integration/api -q
+PATH=<k6>:$PATH PERF_BASE_URL=http://localhost:4000 scripts/perf-run.sh rednote-lite smoke
+./scripts/qa.sh can-close rednote-lite
+```
