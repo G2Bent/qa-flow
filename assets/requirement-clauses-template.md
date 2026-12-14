@@ -1,25 +1,28 @@
-# 需求条款登记：<feature>
+# Requirement clause registry: <feature>
 
-> 这个文件是「本 feature 到底要守哪些条款」的唯一登记处，路径固定为
-> `tests/qa/functional/<feature>/00-<任意名字>.md`（`00-` 前缀 = 元文件，不会被当成用例文件）。
+> This file is the single registry of "which clauses this feature must honour". Its path is fixed:
+> `tests/qa/functional/<feature>/00-<any name>.md` (the `00-` prefix marks it as a meta file, so it
+> is never treated as a case file).
 >
-> 为什么必须单独登记一次：需求文件在 `product/prds/` 下，用例在 `tests/qa/functional/` 下，
-> 门禁 G1 只拿这里登记的条款去和用例行对账 —— 没有这个文件，条款覆盖率算不出来，
-> `complete` 会直接红（「需求文档里没有任何条款编号」）。
+> Why a separate registry: requirement files live under `product/prds/`, cases live under
+> `tests/qa/functional/`, and gate G1 reconciles only the clauses registered here against case rows.
+> Without this file clause coverage cannot be computed and `complete` turns red with
+> "no clause ids in the requirement document".
 >
-> 前缀只能是 AC / US / FLOW / REQ / SPEC，后面必须带数字。
+> Prefixes are limited to AC / US / FLOW / REQ / SPEC and must be followed by a number.
 
-- 需求文件: <product/prds/product/<feature>.md 或 product/prds/technical/<feature>.md>
-- 需求类型: <产品需求 / 技术需求>
+- Requirement file: <product/prds/product/<feature>.md or product/prds/technical/<feature>.md>
+- Requirement type: <product / technical>
 
-| 条款编号 | 条款描述 | 守护方式 |
+| Clause | Description | Guarded by |
 | --- | --- | --- |
-| AC-01 | <一句话，能被验证> | <Playwright / API / 人工> |
-| AC-02 | <一句话，能被验证> | <Playwright / API / 人工> |
+| AC-01 | <one sentence that can be verified> | <Playwright / API / manual> |
+| AC-02 | <one sentence that can be verified> | <Playwright / API / manual> |
 
-## 不在本轮范围
+## Out of scope for this round
 
-> 明确写出「不守什么」。否则上游需求里提到的一切都会被默认算进覆盖率。
-> 注意：本节的条款编号不计入覆盖（写在这里 = 声明本轮不守）。
+> State explicitly what is **not** guarded. Otherwise everything mentioned upstream silently counts
+> as covered.
+> Clause ids listed here do not count as coverage — writing them here means "not guarded this round".
 
-- <例如：多券叠加、跨境税费，上游另有需求，本轮不登记条款>
+- <e.g. multi-coupon stacking and cross-border tax have their own requirement upstream, no clauses registered here this round>
