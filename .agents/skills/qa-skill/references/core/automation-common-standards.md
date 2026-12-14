@@ -349,6 +349,6 @@ NET test 的 filter / search / view 值必须满足以下之一：
 | 2026-04-16 | 初始版本。新增 §3.2 网络契约断言标准，覆盖 R1 空 catch 禁令、R2 body 断言要求、R3 弱断言清单 |
 | 2026-04-17 | 扩展 §3.2.3 R3 弱断言清单（`if (count >= N)` / `.isVisible().catch()` / `text.length > 0`）。新增 §3.2.3 R4 硬失败路径要求。§3.2.5 门禁表新增 R4 检测项 |
 | 2026-04-20 | §3.2.4 筛选段补齐硬断言代码（原占位注释 `// 逐条验证筛选条件` 替换为 request body 参数断言 + 逐条 response 硬断言）。新增 §3.2.4a Filter 值选择规则（minority / fixture / 豁免 三选一）。新增 §3.2.4b Template DRY 禁令（Promise.all 三元组必须 inline，不得抽 helper）。根因：Run 002 TC-OF-NET-001 / TC-OL-VIEW-NET-001 因抽 helper 丢 waitForRequest + 选 majority filter 值导致架构级 bug 漏网 |
-| 2026-06-12 | 新增 §3.5 共享环境测试数据生命周期（self-cleaning）：数据自给 / 清理防线（用例内 + spec 级前缀清扫 + ad-hoc 脚本纪律）/ 唯一前缀命名 / 共享资源池条件自愈（粒度与用例前置一致）/ 净态闭环验证。根因：a-module 验收轮共享环境 多次被遗留 fixture 与资源池饱和打挂（依赖长期行的用例假失败、business 目录饱和致 tab 消失误 skip），QA lead 确认为公共标准 |
+| 2026-06-12 | 新增 §3.5 共享环境测试数据生命周期（self-cleaning）：数据自给 / 清理防线（用例内 + spec 级前缀清扫 + ad-hoc 脚本纪律）/ 唯一前缀命名 / 共享资源池条件自愈（粒度与用例前置一致）/ 净态闭环验证。根因：一次验收轮里共享环境多次被遗留 fixture 与资源池饱和打挂（依赖长期数据的用例假失败、业务目录饱和导致标签消失误 skip），评审后确认为公共标准 |
 | 2026-06-12 (b) | §3.5.2 按 PR #577 review 意见拆分 e2e / HTTPRunner 两行：e2e finally 覆盖断言失败路径，HTTPRunner 末尾 cleanup 仅覆盖能执行到末尾的路径（无 finally 语义，中途失败跳过 cleanup，由唯一前缀 + 下轮/启动前清扫兜底），消除原表格与下方 bullet 的口径冲突 |
 | 2026-06-26 | 新增 §3.2.1 服务端/客户端数据交互形态区分 + §3.2.3a R5（客户端结果集不变式断言）+ §3.2.3b 二选一覆盖闸（R2 ∨ R5）+ §3.2.5 R5 lint（`scripts/lint-clientside-resultset.py`，**warn-only 初始**，strict close-gate 接线待 QA-lead 拍板）。根因：location 列表筛选/搜索为客户端方案、无网络请求，R0–R4 全不触发，整组用例只验控件存在未验结果集，漏掉一批筛选/搜索行为缺陷 |

@@ -52,8 +52,7 @@ tests/qa/reports/**/*.jpeg
 tests/qa/reports/**/*.log
 
 # Playwright 原始结果：**会把请求头连同凭据一起写进去**。
-# 2026-08-21 实测 raw-result-path
-# 里可能带令牌字面量。这类文件一律不入库。
+# 这类文件里可能带令牌字面量，一旦入库就是永久的。一律不入库。
 **/playwright-full-results.json
 **/playwright-*-results.json
 
