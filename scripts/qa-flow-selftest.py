@@ -518,6 +518,7 @@ FINAL_REPORT = f"""# selftest final test report
 
 ## Test scope
 - 14 functional cases (AC-001 / AC-002)
+- Out of scope: performance, security, cross-browser, persistence (synthetic feature, no real service)
 
 ## Execution profile
 - full
@@ -555,8 +556,14 @@ LH_OPT_OUT: synthetic selftest feature, no real page to register
 ## Defect list
 - no defects: synthetic selftest requirement
 
+## Unverified dimensions
+| Dimension | Why it is not verified | Impact of the gap | Risk accepted by | Re-test trigger |
+| --- | --- | --- | --- | --- |
+| Performance | synthetic feature, no real traffic | a slow endpoint would not be caught | maintainer | a real service is wired in |
+| Security | no auth backend in the fixture | privilege and injection defects stay unverified | maintainer | a real auth model exists |
+
 ## Release verdict
-- ready to ship
+- ready to ship within the declared scope; performance and security are unverified (see Unverified dimensions)
 
 ## Risks and uncovered areas
 - 11 automation items are explicitly waived; a real requirement must add the scripts before trusting regression
@@ -1081,6 +1088,19 @@ def main() -> int:
         write(f"{REPORTS}/result.md", no_release)
         rc, out = qa("complete", F, "report", "--artifact", f"{REPORTS}/result.md")
         expect_block("G13 release without the manual checklist must block", out, rc, "manual release checklist")
+
+        # A narrowed scope is a risk decision: the excluded dimension has to name an owner and a re-test trigger
+        no_dims = FINAL_REPORT.replace("## Unverified dimensions", "## Not used")
+        write(f"{REPORTS}/result.md", no_dims)
+        rc, out = qa("complete", F, "report", "--artifact", f"{REPORTS}/result.md")
+        expect_block("an out-of-scope declaration without the unverified-dimensions table must block",
+                     out, rc, "unverified dimensions")
+
+        no_owner = FINAL_REPORT.replace("| Performance | synthetic feature, no real traffic | a slow endpoint would not be caught | maintainer |",
+                                        "| Performance | synthetic feature, no real traffic | a slow endpoint would not be caught | - |")
+        write(f"{REPORTS}/result.md", no_owner)
+        rc, out = qa("complete", F, "report", "--artifact", f"{REPORTS}/result.md")
+        expect_block("an unverified dimension with no risk owner must block", out, rc, "who accepted the risk")
 
         write(f"{REPORTS}/result.md", FINAL_REPORT)
         rc, out = qa("complete", F, "report", "--artifact", f"{REPORTS}/result.md")

@@ -58,8 +58,17 @@
 
 -
 
+## Unverified dimensions
+
+Required whenever `Test scope` puts anything out of scope. `risk accepted by` may not be `-`.
+
+| Dimension | Why it is not verified | Impact of the gap | Risk accepted by | Re-test trigger |
+| --- | --- | --- | --- | --- |
+| Performance | | | | |
+| Security | | | | |
+
 ## Release verdict
 
-- Release decision: `Pass / Conditional Pass / Fail`
+- Release decision: `Pass / Conditional Pass / Fail` — **within the declared scope** (name the unverified dimensions here)
 - Decision reason:
 - Acceptance conditions:

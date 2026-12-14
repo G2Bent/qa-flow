@@ -190,7 +190,7 @@ The complete gate list behind `scripts/qa.sh can-close <feature>` (one-to-one wi
 5. the manifest passes `validate_manifest` (validity of `functional_cases` / `api_cases` / `field_matrix` / `automation_files` / `scope`, HTTPRunner teststep coverage, HTTPRunner `body.*` assertion depth, Playwright R0/R1/R2/R4 gates)
 6. `last_execution_profile` must be `full` or `release`
 7. the `execution` artifacts pass `validate_execution_report` (presence of `## 执行 Profile`, `## 测试执行结果`)
-8. the `report` artifacts pass `validate_final_report` (presence of `## 测试范围`, `## 执行 Profile`, `## 覆盖摘要`, `## 测试执行结果`, `## 发布结论`)
+8. the `report` artifacts pass `validate_final_report` (presence of `## 测试范围`, `## 执行 Profile`, `## 覆盖摘要`, `## 测试执行结果`, `## 发布结论`, the assertion-strength lint summary, and — when the scope excludes anything — a `## 未覆盖维度` table with a named risk owner and re-test trigger per dimension)
 9. **assertion-strength lint** ([CLOSE-GATE-09]): runs `scripts/lint-spec-assertions.ts` against the baseline. Rules live in [`references/core/assertion-strength.md`](references/core/assertion-strength.md) §4 — only three minimal red lines (F1 vacuous constant / F2 empty catch swallowing network assertions / F12 fewer than 2 expects). Higher assertion quality is protected upstream by the four-layer AC conventions. Behaviour is controlled by `references/core/assertion-strength-config.yaml`:
    - `warn-only` (default): never blocks the close gate, only surfaces violations
    - `strict`: any **new** error against the baseline → close gate refused

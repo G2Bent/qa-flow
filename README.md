@@ -74,6 +74,12 @@ without it, a later review cannot prove the person changed. Template: [`assets/c
 | G13 | `## 人工发布检查` (human release checklist) when the profile is `release`: at least 3 items, each with a conclusion and evidence |
 | G14 | Load results when the manifest declares `performance`: one JSON per scenario, p95 / error rate / rps within thresholds, plus a `## 性能结果` section in the final report |
 
+Report structure is checked too. The final report must carry `Test scope`, `Execution profile`, `Coverage summary`,
+`Test results`, `Release verdict` and the assertion-strength lint summary — and as soon as the scope excludes anything,
+an `Unverified dimensions` table naming, per excluded quality dimension, why it was not verified, what a defect there
+would leak, **who accepted the risk** and what would force a re-test. A narrowed scope never renders as a full pass;
+`can-close` fails the report instead.
+
 Full rules: `tests/qa/_FLOW-GATES-GUIDE.md` and `.agents/skills/qa-skill/references/`.
 
 ## Quick start

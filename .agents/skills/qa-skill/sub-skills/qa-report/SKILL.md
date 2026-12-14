@@ -92,9 +92,25 @@ The final report must contain:
 7. `Fix record for this round`
 8. `Uncovered and skipped items`
 9. `Risks and blockers`
-10. `Release verdict`
+10. `Unverified dimensions` (required as soon as `Test scope` excludes anything)
+11. `Release verdict`
 
 ### Section notes
+
+#### Unverified dimensions
+
+A scope boundary is a risk decision, so it needs a name against it. When `Test scope` says anything is out of
+scope, write one row per excluded quality dimension:
+
+| dimension | why it is not verified | impact of the gap | risk accepted by | re-test trigger |
+| --- | --- | --- | --- | --- |
+
+`-` is not a value for `risk accepted by` — if nobody owns the gap, the feature is not ready to close. The
+fourth and fifth columns are what turn "we did not test performance" from a footnote into something the
+release owner actually signed. `can-close` rejects a report whose scope excludes something while this table
+is missing, whose rows are incomplete, or whose release verdict never mentions the unverified dimensions.
+
+Report only what was verified. Ten green cases in a narrow scope say nothing about the dimensions outside it.
 
 #### Test scope
 

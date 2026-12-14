@@ -34,6 +34,9 @@ data". The test is simple:
    - **Fix log for this round**: cite the fix step's record, marking the `escalated` items explicitly (three rounds of repair without resolution; needs human inspection)
    - **Assertion-strength lint summary** (mandatory): run `npx tsx scripts/lint-spec-assertions.ts --json` and record the mode plus the delta against the baseline (only the three minimal lints F1/F2/F12). See [`.agents/skills/qa-skill/references/core/assertion-strength.md`](../../../.agents/skills/qa-skill/references/core/assertion-strength.md) §4.
    - Uncovered and skipped items
+   - **Unverified dimensions** (mandatory whenever `Test scope` names anything out of scope): one row per excluded
+     quality dimension — why it is not verified, what a defect there would leak, **who accepted the risk**, and what
+     would force a re-test. `can-close` blocks the report when this table is missing or a row has no owner
    - Release verdict
 
 ## Bug list rules
@@ -101,6 +104,9 @@ data". The test is simple:
    ```
 
 10. **Release verdict rules**:
+    - the verdict never claims more than the scope verified: state it as "pass **within the declared scope**" and
+      point at `Unverified dimensions`. Zero failed cases in a narrow scope is not evidence about the excluded
+      dimensions (performance, security, cross-browser, mobile, persistence are the usual ones)
     - the bug list contains `backend_not_implemented` or `frontend_not_implemented` → the verdict must be **Not Pass**
     - the bug list contains only `missing_test_data` → **Conditional Pass**, stating "re-verify after adding the data"
     - the bug list contains only `test_infra_issue` → **Pass** is allowed, stating "test infrastructure to be fixed, functionality unaffected"

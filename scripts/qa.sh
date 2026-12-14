@@ -1602,6 +1602,7 @@ SECTION_ALIASES = {
     "发布结论": ["Release verdict", "Release conclusion"],
     "性能结果": ["Performance results"],
     "人工发布检查": ["Manual release checklist"],
+    "未覆盖维度": ["Unverified dimensions", "Unverified areas", "Excluded dimensions"],
     "断言强度 lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
     "断言强度 Lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
     "断言强度 lint": ["Assertion-strength lint summary", "Assertion strength lint"],
@@ -1950,6 +1951,99 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
     return errors
 
 
+# A report may narrow its own scope, but narrowing it is a risk decision, not a free pass: every
+# excluded quality dimension has to name who accepted it and what would force a re-test. Without that,
+# "Pass" in the release verdict silently reads as full coverage.
+EXCLUDED_SCOPE_RE = re.compile(
+    r"不在(本期)?范围|不在本期|未覆盖|不覆盖|不属于本期|out\s+of\s+scope|outside\s+the\s+scope|"
+    r"not\s+covered|not\s+in\s+scope|excluded|out\s+of\s+the\s+scope",
+    re.I,
+)
+VERDICT_SCOPE_RE = re.compile(
+    r"未覆盖|不在(本期)?范围|unverified|un-?tested|out\s+of\s+scope|declared\s+scope|"
+    r"已声明范围|within\s+scope|scope\s+limit",
+    re.I,
+)
+UNVERIFIED_SECTION = "未覆盖维度"
+UNVERIFIED_COLUMN_RES = [
+    re.compile(r"维度|dimension|area", re.I),
+    re.compile(r"为什么|理由|原因|why|reason|rationale", re.I),
+    re.compile(r"后果|影响|漏测|impact|consequence|risk\s+if", re.I),
+    re.compile(r"接受|负责|owner|accepted", re.I),
+    re.compile(r"触发|补测|何时|when|trigger|re-?test", re.I),
+]
+EMPTY_CELLS = {"", "-", "—", "–", "无", "tbd", "n/a", "na", "none", "待定"}
+
+
+def _aligned_body(text: str, title: str) -> str | None:
+    """Section body honouring the English aliases of `SECTION_ALIASES`."""
+    for candidate in section_titles(title):
+        body = section_body(text, candidate)
+        if body is not None:
+            return body
+    return None
+
+
+def _table_rows(body: str) -> list[list[str]]:
+    rows = []
+    for line in body.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            continue
+        if re.fullmatch(r"\|[\s:|-]+\|", line):
+            continue
+        rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows
+
+
+def validate_unverified_dimensions(path: Path, text: str) -> list[str]:
+    """When the scope excludes something, make the exclusion auditable."""
+    errors: list[str] = []
+    scope = _aligned_body(text, "测试范围")
+    if scope is None or not EXCLUDED_SCOPE_RE.search(scope):
+        return errors
+    body = _aligned_body(text, UNVERIFIED_SECTION)
+    if body is None:
+        errors.append(
+            f"{rel_display(path)} declares out-of-scope areas but has no `## 未覆盖维度` (unverified dimensions) "
+            "section — each excluded dimension needs a reason, the impact of not verifying it, who accepted the "
+            "risk and what would force a re-test; otherwise the release verdict reads as full coverage"
+        )
+        return errors
+    rows = _table_rows(body)
+    if not rows:
+        errors.append(f"{rel_display(path)} section '{UNVERIFIED_SECTION}' has no table — one row per excluded dimension is required")
+        return errors
+    header = rows[0]
+    if len(header) < len(UNVERIFIED_COLUMN_RES) or not all(
+        col.search(cell) for col, cell in zip(UNVERIFIED_COLUMN_RES, header)
+    ):
+        errors.append(
+            f"{rel_display(path)} section '{UNVERIFIED_SECTION}' header must be "
+            "`| dimension | why not verified | impact of the gap | risk accepted by | re-test trigger |`"
+        )
+        return errors
+    data = rows[1:]
+    if not data:
+        errors.append(f"{rel_display(path)} section '{UNVERIFIED_SECTION}' lists the header only — at least one excluded dimension is required")
+    for cells in data:
+        name = cells[0] if cells else ""
+        if len(cells) < len(UNVERIFIED_COLUMN_RES):
+            errors.append(f"{rel_display(path)} unverified dimension '{name}' has {len(cells)} column(s), expected 5")
+            continue
+        for idx, label in ((1, "why it is out of scope"), (2, "impact of the gap"), (3, "who accepted the risk"), (4, "what forces a re-test")):
+            if cells[idx].lower() in EMPTY_CELLS:
+                errors.append(f"{rel_display(path)} unverified dimension '{name}' leaves '{label}' empty")
+    # The verdict must be qualified by the scope, not read as unconditional
+    verdict = _aligned_body(text, "发布结论") or ""
+    if not VERDICT_SCOPE_RE.search(verdict):
+        errors.append(
+            f"{rel_display(path)} release verdict does not mention the unverified dimensions — "
+            "qualify it (within the declared scope) instead of an unconditional pass"
+        )
+    return errors
+
+
 def validate_final_report(artifacts: list[Path]) -> list[str]:
     errors: list[str] = []
     if not artifacts:
@@ -1979,6 +2073,7 @@ def validate_final_report(artifacts: list[Path]) -> list[str]:
                 "report must include the assertion-strength lint summary "
                 "(mode + total / new vs baseline). See assertion-strength.md §5."
             )
+        errors.extend(validate_unverified_dimensions(path, read_text(path) or ""))
     return errors
 
 

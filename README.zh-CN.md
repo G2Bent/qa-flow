@@ -72,6 +72,10 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 | G13 | profile 为 `release` 时的 `## 人工发布检查`：至少 3 项，每项带结论与证据 |
 | G14 | manifest 声明了 `performance` 时的压测结果：每个场景一份 JSON，p95 / 错误率 / rps 不超阈值，最终报告含 `## 性能结果` 段 |
 
+报告结构同样受检。最终报告必须含 `测试范围`、`执行 Profile`、`覆盖摘要`、`测试执行结果`、`发布结论` 与断言强度 lint 摘要；
+一旦范围里声明了「不在范围」，还必须有一张 `未覆盖维度` 表：每个被排除的质量维度都要写清为什么不验证、漏了会漏掉什么、
+**谁接受了这个风险**、什么情况必须补测。收窄范围不会渲染成一次全绿，`can-close` 会直接拦下报告。
+
 规则细节见 `tests/qa/_FLOW-GATES-GUIDE.md` 与 `.agents/skills/qa-skill/references/`。
 
 ## 快速开始
