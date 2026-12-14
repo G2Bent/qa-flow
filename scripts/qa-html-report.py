@@ -294,6 +294,42 @@ def md_to_html(md: str) -> str:
 # result.md parsing
 # --------------------------------------------------------------------------
 
+HEADING_ALIASES = [
+    ("## Execution overview", "## 执行概览"),
+    ("## Key findings this round", "## 本轮关键发现"),
+    ("## Pass rate by priority", "## 通过率按优先级聚合"),
+    ("## Failure detail", "## 失败详情"),
+    ("## API automation failure detail", "## 接口自动化失败详情"),
+    ("## Skip detail", "## Skip 详情"),
+    ("## Test results", "## 测试执行结果"),
+    ("## Changes this round", "## 本轮变更"),
+    ("## Failure summary", "## 失败摘要"),
+    ("## Not-executed notes", "## 未执行说明"),
+    ("## §Lighthouse performance monitoring", "## §Lighthouse 性能监控"),
+    ("## §HTTPRunner Response Time", "## §HTTPRunner Response Time"),
+    ("### rt over-threshold endpoints", "### rt 超阈接口清单"),
+]
+
+
+def normalize_headings(md: str) -> str:
+    """Accept English result.md headings by mapping them onto the canonical ones.
+
+    The renderers below key on the canonical Chinese headings, and result.md may
+    be written in either language: map whole heading lines before parsing so both
+    read the same. The fingerprint is computed on the raw text and stays untouched.
+    """
+    out = []
+    for line in md.split("\n"):
+        stripped = line.strip()
+        replaced = None
+        for en, zh in HEADING_ALIASES:
+            if stripped == en or stripped.startswith(en + " "):
+                replaced = line.replace(en, zh, 1)
+                break
+        out.append(replaced if replaced is not None else line)
+    return "\n".join(out)
+
+
 def parse_sections(md: str):
     """Return (preamble_md, [(title, body_md), ...]) split on '## ' headings."""
     lines = md.split("\n")
@@ -450,7 +486,7 @@ def extract_kpis(md: str) -> list[dict]:
 
     # Card 2 — 完整 functional baseline 的闭环率。
     # 这张卡避免 "1/1 passed = 100%" 被误读成整个需求 100% 通过。
-    baseline_match = re.search(r"Functional\s*基线[：:]\s*(\d+)", md, re.IGNORECASE)
+    baseline_match = re.search(r"Functional\s*(?:baseline|基线)\s*[：:]\s*(\d+)", md, re.IGNORECASE)
     coverage_match = re.search(
         r"自动化\s*PASS\s*=\s*(\d+)\s*/\s*历史\s*live evidence\s*=\s*(\d+)\s*/\s*Blocked\s*=\s*(\d+)",
         md,
@@ -1271,6 +1307,7 @@ def render_overview(preamble_md: str, env_md: str) -> str:
 
 def build_html(feature: str, date: str, result_md: str,
                shots: list[tuple[str, Path]]) -> str:
+    result_md = normalize_headings(result_md)
     preamble, sections = parse_sections(result_md)
     title = f"{feature} — {date} 测试报告"
     kpis = extract_kpis(result_md)

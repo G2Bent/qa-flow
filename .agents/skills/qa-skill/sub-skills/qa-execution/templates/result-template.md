@@ -1,133 +1,138 @@
-# QA Execution (Full) — <feature_slug> — <YYYY-MM-DD>（<轮次说明，可选>）
+# QA Execution (Full) — <feature_slug> — <YYYY-MM-DD> (<round note, optional>)
 
-<!-- 本模板与 references/html-report.md §3 数据契约一一对应；复制后逐节填空，不要删小节。 -->
+<!-- This template maps one-to-one onto the data contract in references/html-report.md §3.
+     Copy it and fill each section; never delete a section. -->
 
-- **节点**：`qa execution`
-- **分支**：`<branch>`（基于 <base>）
-- **执行时间**：<YYYY-MM-DD HH:MM TZ>
-- **结论**：<通过 / 未通过> — <一句话原因>
-- **可视化报告**：`<feature>-full-qa-report-<date>.html` · <报告在线链接，或 UPLOAD_BLOCKED: 原因>
+- **Node**: `qa execution`
+- **Branch**: `<branch>` (based on <base>)
+- **Run at**: <YYYY-MM-DD HH:MM TZ>
+- **Verdict**: <pass / fail> — <one-line reason>
+- **Visual report**: `<feature>-full-qa-report-<date>.html` · <the online link, or UPLOAD_BLOCKED: reason>
 
-## 执行 Profile
+## Execution profile
 
-<!-- qa.sh complete execution 的 has_section 硬校验项，不可删 -->
+<!-- A has_section hard check in `qa.sh complete execution`; do not remove -->
 
-- 请求 profile：`full` / 实际 profile：`full`（HTTPRunner → Playwright → Lighthouse）
-- <若有降级 / waiver 在此说明>
+- Requested profile: `full` / actual profile: `full` (HTTPRunner -> Playwright -> Lighthouse)
+- <describe any degradation or waiver here>
 
-## 本轮关键发现
+## Key findings this round
 
-<!-- 端到端人话；tag: [bug]红 [risk]橙 [fixed]绿 [info]蓝；bug 不漏报不虚报 -->
+<!-- Plain end-to-end language; tags: [bug] red [risk] amber [fixed] green [info] blue.
+     Never over-report or under-report a bug -->
 
-- [bug] <标题>：<用户做了什么 → 预期看到什么 → 实际看到什么>（<spec/Case ID>）
-- [risk] <标题>：<描述>
-- [fixed] <标题>：<用户可见效果>
-- [info] <标题>：<说明>
+- [bug] <title>: <what the user did -> what they expected -> what they saw> (<spec/Case ID>)
+- [risk] <title>: <description>
+- [fixed] <title>: <the user-visible effect>
+- [info] <title>: <note>
 
-## 本轮变更（相比上一轮复跑）
+## Changes this round (vs the previous rerun)
 
-<!-- 留档用，不渲染进 HTML -->
+<!-- Kept for the record; not rendered into the HTML -->
 
-- <变更点>
+- <change>
 
-## 执行环境
+## Execution environment
 
-- 前端 `<url>`（<说明>）
-- 后端 `<url>`（<说明>）
-- 订单数据：<HTTPRunner 指向 / Playwright 真值来源>
-- 登录态：<globalSetup 账号来源>
+- Frontend `<url>` (<note>)
+- Backend `<url>` (<note>)
+- Order data: <what HTTPRunner points at / where Playwright's truth comes from>
+- Login state: <where globalSetup's account comes from>
 
-## 测试执行结果
+## Test results
 
-<!-- KPI 三卡数据源；耗时写进括号会被自动提取 -->
+<!-- The data source for the three KPI cards; a duration in parentheses is extracted automatically -->
 
-| 层 | 结果 | 备注 |
+| Layer | Result | Note |
 | --- | --- | --- |
-| Playwright E2E | **<n> passed / <n> failed / <n> skipped**（<时长>, <workers>） | <备注> |
-| HTTPRunner | **<n> passed / <n> failed**（<时长>） | <备注> |
-| Lighthouse | <order-list PASS/FAIL / order-detail PASS/FAIL> | <备注> |
+| Playwright E2E | **<n> passed / <n> failed / <n> skipped** (<duration>, <workers>) | <note> |
+| HTTPRunner | **<n> passed / <n> failed** (<duration>) | <note> |
+| Lighthouse | <page-a PASS/FAIL / page-b PASS/FAIL> | <note> |
 
-## 通过率按优先级聚合
+## Pass rate by priority
 
-| 优先级 | 总数 | passed | failed | skipped |
+| Priority | Total | passed | failed | skipped |
 | --- | --- | --- | --- | --- |
 | P0 | <n> | <n> | <n> | <n> |
 | P1 | <n> | <n> | <n> | <n> |
 | P2 | <n> | <n> | <n> | <n> |
 
-## §Lighthouse 性能监控
+## §Lighthouse performance monitoring
 
-- 阈值：LCP ≤ 2500ms / TBT ≤ 200ms / CLS ≤ 0.1（median of 3 runs）
-- 完整报告：`tests/performance/lighthouse/reports/<ts>.md`
+- Thresholds: LCP <= 2500ms / TBT <= 200ms / CLS <= 0.1 (median of 3 runs)
+- Full report: `tests/performance/lighthouse/reports/<ts>.md`
 
-| 页面 | LCP (≤2500ms) | INP·TBT (≤200ms) | CLS (≤0.100) | 结论 |
+| Page | LCP (<=2500ms) | INP·TBT (<=200ms) | CLS (<=0.100) | Verdict |
 | --- | --- | --- | --- | --- |
-| <page> `<path>` | <n>ms ✅ | <n>ms ❌ | <v> ✅ | FAIL |
+| <page> `<path>` | <n>ms PASS | <n>ms FAIL | <v> PASS | FAIL |
 
 ## §HTTPRunner Response Time
 
-- 阈值：<断言写法>（<n>ms）
-- 采样：<n> 个 step 带 rt 数据；rt 断言 pass <n> / fail <n>
-- 分布：p50 <n>ms · p95 <n>ms · p99 <n>ms · max <n>ms · avg <n>ms
-- 判断：<整体结论>
+- Threshold: <the assertion form> (<n>ms)
+- Sample: <n> steps carrying rt data; rt assertions pass <n> / fail <n>
+- Distribution: p50 <n>ms · p95 <n>ms · p99 <n>ms · max <n>ms · avg <n>ms
+- Verdict: <the overall conclusion>
 
-### rt 超阈接口清单
+### rt over-threshold endpoints
 
-<!-- 行数 = rt fail 数；无超阈写"本轮无 rt 超阈接口" -->
+<!-- Row count = the rt fail count; with none, write "no endpoint over threshold this round" -->
 
-| 接口 | 说明 | YAML step | 实测 | 阈值 |
+| Endpoint | Note | YAML step | Measured | Threshold |
 | --- | --- | --- | --- | --- |
-| `<method> <path> · <operation>` | <用途人话> | `<file>.yaml · <step>` | <n>ms | <n>ms |
+| `<method> <path> · <operation>` | <what it does, in plain language> | `<file>.yaml · <step>` | <n>ms | <n>ms |
 
-## 失败详情
+## Failure detail
 
-<!-- 总行数 = PW failed 数；不通过的预期 = 端到端人话；标题带 Case ID 保证截图可匹配 -->
+<!-- Row count = the PW failed count; the failing expectation is plain end-to-end language;
+     titles carry the Case ID so screenshots can be matched -->
 
 ### <spec>.spec.ts
 
-| P | Case ID | 模块 | 用例标题 | 不通过的预期 | 文件:行 |
+| P | Case ID | Module | Title | Failing expectation | File:line |
 | --- | --- | --- | --- | --- | --- |
-| P0 | TC-XXX-NNN | <Module / Sub> | <标题> | <用户做了什么 → 预期 → 实际> | `live/<spec>.spec.ts:<n>` |
+| P0 | TC-XXX-NNN | <Module / Sub> | <title> | <what the user did -> expected -> actual> | `live/<spec>.spec.ts:<n>` |
 
-## 接口自动化失败详情
+## API automation failure detail
 
-<!-- 总行数 = HR failed 数 − rt 超阈条数；rt 条目不重复列 -->
+<!-- Row count = the HR failed count minus rt over-threshold rows; rt rows are not repeated here -->
 
-### <失败类别>（<n> 条）
+### <failure class> (<n>)
 
-| 接口 | YAML step | 失败断言 | 期望 vs 实际 | 判断 |
+| Endpoint | YAML step | Failing assertion | Expected vs actual | Verdict |
 | --- | --- | --- | --- | --- |
-| `<method> <path> · <operation>` | `<file>.yaml · <step>` | `<字段>` | 期望 <x>，实际 <y> | <端到端人话判断> |
+| `<method> <path> · <operation>` | `<file>.yaml · <step>` | `<field>` | expected <x>, actual <y> | <a plain end-to-end judgment> |
 
-## Skip 详情
+## Skip detail
 
-<!-- 按功能模块分组，不逐条罗列；合计 = PW skipped 数（合计行不用手写） -->
+<!-- Grouped by functional module, not item by item; the total = the PW skipped count
+     (the total row is computed, do not write it by hand) -->
 
-| 功能模块 | Skip 数 | 端到端说明 |
+| Functional module | Skipped | Plain-language explanation |
 | --- | --- | --- |
-| <模块名> | <n> | <跳过了什么、为什么、什么条件恢复> |
+| <module> | <n> | <what was skipped, why, and what restores it> |
 
-## 失败摘要
+## Failure summary
 
-<!-- Step 05/06 消费；格式按 step prompt §失败摘要规范（根因 5 分类 + Bug 描述硬性写法） -->
+<!-- Consumed by steps 05/06; format per the step prompt's failure-summary rules
+     (five root-cause classes plus the hard rules for bug descriptions) -->
 
-### 失败的 Playwright test（共 <n> 条，按根因分类分组）
+### Failing Playwright tests (<n> total, grouped by root cause)
 
-<!-- bug_sentinel / cascade / assertion_failure / test_infra_issue / data_insufficient 各一张表 -->
+<!-- One table each for bug_sentinel / cascade / assertion_failure / test_infra_issue / data_insufficient -->
 
-### 失败的 HTTPRunner step（共 <n> 条）
+### Failing HTTPRunner steps (<n> total)
 
-| YAML 路径 | step name | Case ID | 失败 validator | 实际值 vs 期望值 | 根因分类 | Bug 描述 |
+| YAML path | step name | Case ID | Failing validator | Actual vs expected | Root-cause class | Bug description |
 | --- | --- | --- | --- | --- | --- | --- |
 
-### Step 05 增量重跑指引
+### Step 05 incremental rerun guide
 
 ```
 spec: <spec>.spec.ts    bug_sentinel: <ids>    test_infra: <ids>    cascade: <ids>
 ```
 
-## 未执行说明
+## Not-executed notes
 
-- 实际 profile：`full`，<三层执行情况>
-- <跳过项 / 跳过原因 / waiver>
-- close gate <满足/不满足> 原因：<一句话>
+- Actual profile: `full`, <how each of the three layers went>
+- <skipped items / skip reasons / waivers>
+- Close gate <satisfied / not satisfied> because: <one line>
