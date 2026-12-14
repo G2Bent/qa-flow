@@ -1,0 +1,114 @@
+# Verification record
+
+This page records a full verification run of the framework against the runnable example
+(`examples/rednote-lite`). It exists so anyone can tell what was actually executed, on what
+environment, and what the numbers were — not just that "tests pass".
+
+- Date: 2026-12-14
+- Platform: macOS 14 (arm64), Node 22.23.2, Python 3.14.7 in `.venv`, k6 v0.57.0
+- Subject: `rednote-lite` (a demo site: TypeScript/Express API on :4000, Vite frontend on :5173)
+
+## 1. Environment self-check
+
+```bash
+python3 scripts/qa-doctor.py
+```
+
+Reports each dependency per stage, with a paste-ready fix command for every gap. A checkout of this
+repository with nothing installed correctly reports PyYAML, an API runner and `qa.env` as missing, and
+still reports python / git / node as satisfied.
+
+## 2. Framework self-test
+
+```bash
+python3 scripts/qa-flow-selftest.py
+```
+
+Result: **65 passed / 0 failed**. The suite covers the state machine (enter/complete ordering, author
+and reviewer separation, blocked nodes), the 14 close gates, manifest validation, the bilingual section
+and field aliases used by English artifacts, and the performance gate (G14) including the
+"no `performance` declared → G14 does not fire" branch.
+
+## 3. Document and artifact lints
+
+```bash
+bash scripts/qa.sh lint-docs                  # 0 hits
+python3 scripts/gen-cases-report.py --check rednote-lite
+python3 scripts/derive-obligations.py rednote-lite
+```
+
+- `lint-docs`: 0 hits
+- cases report: 23 cases, artifact consistent with the source of truth
+- obligations: 21 derived, 21 covered, 0 waived, 0 uncovered
+
+## 4. Real execution against the demo site
+
+Start the demo site first:
+
+```bash
+cd examples/rednote-lite && npm run dev     # API :4000, frontend :5173
+```
+
+### 4.1 UI (Playwright)
+
+```bash
+cd tests/e2e
+npx playwright test specs/rednote-lite --workers=1
+```
+
+Result: **12 passed** (TC-RN-001 … TC-RN-022, the `Web E2E` subset of the functional baseline).
+Each case resets the server through `POST /api/dev/reset?keepSessions=1` and asserts only
+`data-testid` locators.
+
+### 4.2 API (pytest)
+
+```bash
+.venv/bin/python -m pytest tests/integration/api -q
+```
+
+Result: **11 passed**. Covers feed paging, note detail, likes idempotence, comment limits, tag limits
+and title length.
+
+### 4.3 Load (k6, opt-in layer)
+
+```bash
+PATH=/tmp/gobin:$PATH PERF_BASE_URL=http://localhost:4000 \
+  scripts/perf-run.sh rednote-lite smoke
+```
+
+Result: `verdict=pass`, p95 4 ms, error rate 0, ~4.6 rps over 10 s at 5 VUs. Written to
+`tests/qa/reports/rednote-lite/perf/smoke.json` and consumed by close gate G14.
+
+## 5. Close gate
+
+```bash
+./scripts/qa.sh can-close rednote-lite
+```
+
+Result: **PASS — close gate satisfied** (feature `rednote-lite`, last profile `full`), with the
+assertion-strength lint reporting 0 new errors against its baseline.
+
+## 6. Problems found during this run, and what changed
+
+| Observation | Cause | Change |
+| --- | --- | --- |
+| Playwright suite failed with `Timed out waiting for getByTestId('nav-feed')` on 15 tests | A stale, empty `.auth-state.json` was reused, so every test started on the login page | `AUTH_STATE_MAX_AGE_MIN` in the config template plus a re-login produced the correct state; documented below |
+| Login step timed out on `input[name="username"]` | The demo site exposes `data-testid` login fields, and `qa.env.example` pointed at a generic form | `qa.env.example` values are generic on purpose; set your own selectors — see the note below |
+| `pytest tests/integration/api` failed at import: `No module named 'requests'` | The example API suite needs `requests` and `pytest`, which `scripts/requirements.txt` did not pin | `pytest` and `requests` are now pinned in `scripts/requirements.txt` with a comment naming their only consumer |
+
+Two operational notes worth keeping:
+
+- If the saved login state is stale, delete `.auth-state.json` and run again; every stage reads it from
+  `AUTH_STATE`.
+- The demo site's login page is at `/`, not `/login`, and its fields are `data-testid` based. A
+  `qa.env` for this demo therefore sets `APP_LOGIN_PATH=/` plus the three `data-testid` selectors.
+
+## 7. What this run does not cover
+
+- The reference documents under `.agents/skills/qa-skill/references/`, the workflow docs under `docs/`
+  and the step prompts under `flows/` are still written in Chinese; only the entry documents, skills,
+  templates and the doctor output are English so far.
+- The example artifacts (`02-functional-cases.md`, `result.md`, spec titles) are Chinese, because they
+  describe a Chinese-language demo product. They are output of the flow, not part of the framework.
+- `scripts/qa.sh` still emits Chinese for its own error and progress messages; the machine-readable
+  codes (`[CLOSE-GATE-n]`, `[PERF-*]`) are language-neutral.

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""qa-doctor：跑流程之前先把环境查清楚。
+"""qa-doctor: check the environment before running the workflow.
 
-设计目标只有一个：**不要让人跑到一半才发现缺东西**。所以它按节点分组判定——
-设计阶段只要求 python 与 PyYAML，写到 automation 才要求 node/tsx，真跑 execution
-才要求 Playwright 浏览器或接口 runner。缺什么就给出可直接粘贴的命令，
-`--install` 会按最新版本装（缺 venv 就建 venv，缺依赖就 -U / @latest）。
+One design goal: **nobody should discover a missing dependency halfway through**. So it judges
+per stage — the design stages need only python and PyYAML, automation needs node/tsx, and a real
+execution run needs Playwright browsers or an API runner. Every gap comes with a command you can paste,
+and `--install` installs the latest versions (creating a venv when missing, using -U / @latest).
 
-用法：
-    scripts/qa.sh doctor                     # 查全量，必需项缺失才返回非零
-    scripts/qa.sh doctor --for execution     # 只查真跑要用的那几样
-    scripts/qa.sh doctor --install           # 缺什么装什么，装完复查
-    python3 scripts/qa-doctor.py --json      # 给代理读的结构化输出
+Usage:
+    scripts/qa.sh doctor                     # full check, non-zero exit only for missing required items
+    scripts/qa.sh doctor --for execution     # only what a real run needs
+    scripts/qa.sh doctor --install           # install whatever is missing, then re-check
+    python3 scripts/qa-doctor.py --json      # structured output for agents
 """
 from __future__ import annotations
 
@@ -95,29 +95,29 @@ def check_items() -> list[dict]:
             "detail": detail, "fix": fix, "manual": manual,
         })
 
-    # —— 必需 ——
+    # -- required --
     v = sys.version_info
     add("python", f"python3 ≥ {REQ_PY}",
         "always", (v.major, v.minor) >= tuple(int(x) for x in REQ_PY.split(".")),
-        f"当前 {v.major}.{v.minor}.{v.micro}",
-        f"装 python {REQ_PY}+（macOS: brew install python@3.12）", manual=True)
+        f"current {v.major}.{v.minor}.{v.micro}",
+        f"install python {REQ_PY}+ (macOS: brew install python@3.12)", manual=True)
 
     yaml_ok = py_has("yaml")
     yaml_venv = VENV_PY.exists() and py_has("yaml", str(VENV_PY))
     add("pyyaml", "PyYAML",
         "design", yaml_ok or yaml_venv,
-        "已装" if yaml_ok else ("只在 .venv 里" if yaml_venv else "未安装"),
+        "installed" if yaml_ok else ("only inside .venv" if yaml_venv else "not installed"),
         "python3 -m venv .venv && .venv/bin/pip install -U pyyaml",
         manual=False)
 
     add("git", "git",
         "always", shutil.which("git") is not None,
         (sh(["git", "-v"])[1].splitlines() or ["?"])[0],
-        "装 git（几乎都自带）", manual=True)
+        "install git (usually preinstalled)", manual=True)
 
-    # —— automation 起需要 ——
+    # -- needed from automation onward --
     node_ok = False
-    node_detail = "未安装"
+    node_detail = "not installed"
     node_bin = shutil.which("node")
     if node_bin:
         rc, out = sh([node_bin, "-v"])
@@ -125,60 +125,60 @@ def check_items() -> list[dict]:
         if rc == 0 and m:
             major = int(m.group(1))
             node_ok = major >= REQ_NODE
-            node_detail = f"{out}（要求 ≥ {REQ_NODE}）"
+            node_detail = f"{out} (requires >= {REQ_NODE})"
     add("node", f"Node ≥ {REQ_NODE}",
         "automation", node_ok, node_detail,
-        "brew install node@20 或 nvm install 20", manual=True)
+        "brew install node@20 or nvm install 20", manual=True)
 
     npm_ok = shutil.which("npm") is not None
     add("npm", "npm",
-        "automation", npm_ok, sh(["npm", "-v"])[1] if npm_ok else "未安装",
-        "随 Node 安装", manual=True)
+        "automation", npm_ok, sh(["npm", "-v"])[1] if npm_ok else "not installed",
+        "ships with Node", manual=True)
 
     tsx_path = ROOT / "node_modules" / ".bin" / "tsx"
-    add("tsx", "tsx（TS 规则脚本）",
+    add("tsx", "tsx (TypeScript rule scripts)",
         "automation", tsx_path.exists(),
-        "node_modules/.bin/tsx 存在" if tsx_path.exists() else "未安装（npm ci 会装）",
-        "npm ci    # 已在 package.json 锁定", manual=False)
+        "node_modules/.bin/tsx present" if tsx_path.exists() else "not installed (npm ci installs it)",
+        "npm ci    # versions are locked in package.json", manual=False)
 
     pytest_ok = py_has("pytest") or (VENV_PY.exists() and py_has("pytest", str(VENV_PY)))
     add("pytest", "pytest",
         "automation" if repo_uses_py_api() else "optional", pytest_ok,
-        "已装" if pytest_ok else "未安装",
+        "installed" if pytest_ok else "not installed",
         ".venv/bin/pip install -U pytest", manual=False)
 
-    # —— execution 起需要 ——
+    # -- needed for a real execution run --
     pw_dirs = [ROOT / "node_modules", ROOT / "tests" / "e2e" / "node_modules"]
     pw_pkg = any((d / "@playwright" / "test").exists() or (d / "playwright").exists() for d in pw_dirs)
     pw_fix = "cd tests/e2e && npm ci" if (ROOT / "tests" / "e2e" / "package.json").exists() else "npm install"
-    add("playwright-pkg", "Playwright 包",
+    add("playwright-pkg", "Playwright package",
         "execution" if repo_uses_ui() else "optional", pw_pkg,
-        "已装（tests/e2e 或根 node_modules）" if pw_pkg else "未安装",
+        "installed (tests/e2e or root node_modules)" if pw_pkg else "not installed",
         pw_fix, manual=False)
 
     browsers = playwright_browsers()
-    add("playwright-browsers", "Playwright 浏览器",
+    add("playwright-browsers", "Playwright browsers",
         "execution" if repo_uses_ui() else "optional", bool(browsers),
-        ", ".join(browsers[:3]) if browsers else "缓存目录里没有 chromium",
+        ", ".join(browsers[:3]) if browsers else "no chromium in the cache directory",
         "npx playwright install --with-deps chromium", manual=False)
 
-    add("k6", "k6（压测）",
+    add("k6", "k6 (load testing)",
         "execution" if repo_uses_load() else "optional",
         shutil.which("k6") is not None,
-        shutil.which("k6") or "未安装（只影响声明了 performance 的 feature）",
-        "brew install k6    # Linux 用官方二进制或包管理器", manual=True)
+        shutil.which("k6") or "not installed (only affects features declaring performance)",
+        "brew install k6    # on Linux use the official binary or your package manager", manual=True)
 
     qaenv = ROOT / "qa.env"
-    add("qaenv", "qa.env 配置",
+    add("qaenv", "qa.env configuration",
         "execution", qaenv.exists(),
-        "已创建" if qaenv.exists() else "未创建（被测站点、账号、接口地址都从这里读）",
-        "cp qa.env.example qa.env    # 再填被测环境", manual=True)
+        "created" if qaenv.exists() else "not created (target site, accounts and API base URLs are read from it)",
+        "cp qa.env.example qa.env    # then fill in the target environment", manual=True)
 
     add("hrp", "HTTPRunner（hrp）",
         "optional",
         shutil.which("hrp") is not None,
-        shutil.which("hrp") or ("未安装（接口用例可用 pytest 写，二选一）" if repo_uses_yaml_api() else "未安装（可忽略）"),
-        "go install github.com/httprunner/hrp@latest    # 或 brew install hrp", manual=True)
+        shutil.which("hrp") or ("not installed (API cases can be written in pytest instead)" if repo_uses_yaml_api() else "not installed (safe to ignore)"),
+        "go install github.com/httprunner/hrp@latest    # or brew install hrp", manual=True)
 
     return items
 
@@ -192,19 +192,19 @@ FOR_NODES = {
 
 
 def scope_of(item: dict, target: str) -> str:
-    """展示用：这条在本轮算必需还是仅提示。"""
+    """Whether this item is blocking or advisory for this stage."""
     if item["needed"] == "optional":
-        return "可选"
+        return "optional"
     if target == "all":
-        return "必需" if item["needed"] in {"always", "design"} else "进阶"
-    return "必需" if item["needed"] in FOR_NODES[target] else "暂不需要"
+        return "required" if item["needed"] in {"always", "design"} else "advanced"
+    return "required" if item["needed"] in FOR_NODES[target] else "not needed yet"
 
 
 def install_one(item: dict) -> bool:
     cid = item["id"]
     if cid == "pyyaml":
         if not VENV_PY.exists():
-            print("  → 创建 .venv")
+            print("  -> create .venv")
             rc, out = sh([PY, "-m", "venv", str(VENV)])
             if rc != 0:
                 print(out)
@@ -220,14 +220,14 @@ def install_one(item: dict) -> bool:
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
     if cid == "tsx":
-        print("  → npm install（按 package.json 的版本区间取最新）")
+        print("  -> npm install (resolves within the ranges in package.json)")
         rc, out = sh(["npm", "install", "--no-audit", "--no-fund"], timeout=900)
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
     if cid == "playwright-pkg":
         e2e = ROOT / "tests" / "e2e"
         cwd = e2e if (e2e / "package.json").exists() else ROOT
-        print(f"  → 在 {cwd.name} 下 npm install")
+        print(f"  -> npm install inside {cwd.name}")
         rc, out = sh(["npm", "install", "--no-audit", "--no-fund"], cwd=cwd, timeout=900)
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
@@ -247,14 +247,14 @@ def install_one(item: dict) -> bool:
             rc, out = sh(["brew", "install", "hrp"], timeout=1800)
             print("   " + (out.splitlines() or [""])[-1])
             return rc == 0
-        print("  ! 没有 go / brew，无法自动安装；改用 pytest 写接口用例即可")
+        print("  ! no go / brew found, cannot install automatically; write API cases in pytest instead")
         return False
-    print(f"  ! {item['name']} 需要手动装：{item['fix']}")
+    print(f"  ! {item['name']} must be installed by hand: {item['fix']}")
     return False
 
 
 def _w(text: str) -> int:
-    """显示宽度：CJK 与全角符号占两列。"""
+    """Display width: CJK and full-width symbols take two columns."""
     import unicodedata
     return sum(2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1 for ch in text)
 
@@ -267,11 +267,11 @@ def print_table(items: list[dict], target: str) -> None:
     rows = []
     for it in items:
         scope = scope_of(it, target)
-        mark = OK if it["ok"] else (MISSING if scope == "必需" else OPTIONAL)
+        mark = OK if it["ok"] else (MISSING if scope == "required" else OPTIONAL)
         rows.append((mark, it["name"], scope, it["detail"]))
     w1 = max(_w(r[1]) for r in rows) + 2
     w2 = max(_w(r[2]) for r in rows) + 2
-    print("  " + _pad("检查项", w1) + _pad("级别", w2) + "状态")
+    print("  " + _pad("item", w1) + _pad("level", w2) + "status")
     for mark, name, scope, detail in rows:
         print(f"{mark} " + _pad(name, w1) + _pad(scope, w2) + detail)
 
@@ -280,22 +280,22 @@ def main() -> int:
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--for", dest="target", default="all",
                     choices=["all", "design", "automation", "execution", "report"],
-                    help="只校验某个阶段需要的依赖")
-    ap.add_argument("--install", action="store_true", help="缺什么装什么，装完复查")
-    ap.add_argument("--json", action="store_true", help="输出机器可读结果")
-    ap.add_argument("--quiet", action="store_true", help="只输出结论")
+                    help="check only the dependencies one stage needs")
+    ap.add_argument("--install", action="store_true", help="install whatever is missing, then re-check")
+    ap.add_argument("--json", action="store_true", help="emit machine-readable output")
+    ap.add_argument("--quiet", action="store_true", help="print the conclusion only")
     args = ap.parse_args()
 
     items = check_items()
-    blocking = [it for it in items if not it["ok"] and scope_of(it, args.target) == "必需"]
+    blocking = [it for it in items if not it["ok"] and scope_of(it, args.target) == "required"]
     if args.target in {"all", "execution"} and repo_uses_api():
         by_id = {it["id"]: it for it in items}
         if not by_id["pytest"]["ok"] and not by_id["hrp"]["ok"]:
             items.append({
-                "id": "api-runner", "name": "接口 runner（pytest 或 hrp）",
+                "id": "api-runner", "name": "API runner (pytest or hrp)",
                 "needed": "execution", "ok": False,
-                "detail": "两者都没有，接口用例无法执行",
-                "fix": ".venv/bin/pip install -U pytest    # 或 go install github.com/httprunner/hrp@latest",
+                "detail": "neither is present, API cases cannot run",
+                "fix": ".venv/bin/pip install -U pytest    # or go install github.com/httprunner/hrp@latest",
                 "manual": True,
             })
             blocking.append(items[-1])
@@ -310,7 +310,7 @@ def main() -> int:
         return 0 if not blocking else 1
 
     if not args.quiet:
-        print(f"qa-flow 环境自检（阶段：{args.target}）")
+        print(f"qa-flow environment check (stage: {args.target})")
         print()
         print_table(items, args.target)
         print()
@@ -319,30 +319,30 @@ def main() -> int:
         todo = [it for it in items if not it["ok"] and it["needed"] != "optional"]
         done_action: set[str] = set()
         if not todo:
-            print("没有缺失项需要安装")
+            print("nothing missing to install")
         for it in todo:
             action = "npm install" if it["id"] in {"tsx", "playwright-pkg"} else it["id"]
             if action in done_action:
                 continue
             done_action.add(action)
-            print(f"[安装] {it['name']}")
+            print(f"[install] {it['name']}")
             install_one(it)
         items = check_items()
-        blocking = [it for it in items if not it["ok"] and scope_of(it, args.target) == "必需"]
+        blocking = [it for it in items if not it["ok"] and scope_of(it, args.target) == "required"]
         print()
         if not args.quiet:
             print_table(items, args.target)
             print()
 
     if blocking:
-        print("缺少必需项：")
+        print("missing required items:")
         for it in blocking:
             print(f"  - {it['name']}：{it['fix']}")
         print()
-        print("装完再回来跑一遍：scripts/qa.sh doctor --for " + args.target)
+        print("install, then run again: scripts/qa.sh doctor --for " + args.target)
         return 1
 
-    print("环境就绪。可以继续：" + "scripts/qa.sh init <feature>（新需求）或 scripts/qa.sh status <feature>（已有需求）")
+    print("environment ready. continue with: " + "scripts/qa.sh init <feature> for a new requirement, or scripts/qa.sh status <feature> for an existing one")
     return 0
 
 
