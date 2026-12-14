@@ -1,27 +1,27 @@
-# 缺陷级别判断
+# Defect severity
 
-缺陷级别用于决定测试结论和发布门禁，不用于替代根因分析。
+Severity decides the test conclusion and the release gate. It is not a substitute for root-cause analysis.
 
-## 建议级别
+## Suggested levels
 
 - `High`
-  - 阻断主流程
-  - 影响真实用户完成关键任务
-  - 造成核心数据错误、聚合错误或权限错误
-  - 导致自动化主路径失败
+  - blocks a main flow
+  - prevents a real user from completing a key task
+  - causes core data, aggregation or permission errors
+  - makes the automation main path fail
 
 - `Medium`
-  - 不阻断主流程，但影响重要分支
-  - 页面或接口行为与规则不一致
-  - 有明显体验或回归风险
+  - does not block a main flow, but affects an important branch
+  - page or API behavior contradicts the rules
+  - carries a clear experience or regression risk
 
 - `Low`
-  - 不影响主流程
-  - 有替代路径
-  - 局部展示、文案、边缘交互问题
+  - does not affect a main flow
+  - an alternative path exists
+  - local display, copy or edge-interaction issue
 
-## 使用原则
+## Usage principles
 
-- 数据正确性问题默认至少看作 `Medium`，若影响报表或主决策链路，应上调到 `High`
-- 权限、接口契约、主流程失败问题优先按 `High` 处理
-- 若缺陷级别与发布结论不一致，必须说明理由
+- a data-correctness issue is at least `Medium`, and goes up to `High` when it affects reporting or a primary decision chain
+- permission, API-contract and main-flow failures are handled as `High` first
+- when a defect level contradicts the release conclusion, the reason must be stated

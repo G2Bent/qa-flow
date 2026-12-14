@@ -1,64 +1,64 @@
 # QA Preflight
 
-在进入任何测试设计、自动化整理或执行前，先完成前置检查。
+Complete the preflight before any test design, automation mapping or execution.
 
-## 必查项
+## Must-check items
 
-### 输入与资料
+### Inputs and materials
 
-- 当前 feature 的 PRD、需求说明或验收标准是否可定位
-- 当前 feature 的设计稿、UX 说明或页面状态说明是否可定位
-- 当前 feature 的前端设计、实现说明或相关改动文件是否可定位
-- 当前 feature 的后端设计、契约说明、实现说明或相关改动文件是否可定位
-- 当前 feature 已有的 QA 文档、E2E、接口自动化或 execution profile 约定是否可定位
+- is the PRD, requirement description or acceptance criteria of this feature locatable
+- are the design references, UX notes or page-state notes of this feature locatable
+- are the frontend design, implementation notes or related change files locatable
+- are the backend design, contract notes, implementation notes or related change files locatable
+- are existing QA documents, E2E, API automation or execution-profile conventions locatable
 
-### 测试对象
+### Test subject
 
-- 能否识别这是页面、接口还是混合需求
-- 能否识别主流程、关键边界、错误处理和数据正确性风险
-- Bug 修复是否已明确影响范围与回归点
+- can you tell whether this is a page, API or mixed requirement
+- can you identify the main flow, key boundaries, error handling and data-correctness risk
+- does the bug fix state its affected scope and regression points
 
-### 环境与工具
+### Environment and tools
 
-- 页面环境是否可访问
-- 接口环境是否可访问
-- Playwright 是否具备运行条件
-- HTTPRunner 是否具备运行条件
+- is the page environment reachable
+- is the API environment reachable
+- can Playwright run
+- can HTTPRunner run
 
-### 测试数据
+### Test data
 
-- catalog `tests/qa/test-data/seeds/catalog.json` 是否存在（数据 source of truth，详见 `references/catalog-management.md`）
-- catalog 是否覆盖当前 feature 需要的 seed key 与字段（无则先在 `00-test-data-planning` / case-design 阶段补 catalog）
-- live verification 快照是否存在（`tests/e2e/seeds/current.json`，由 `tests/e2e/seeds/discover.ts` 产出，仅用于 drift detect）
-- catalog ↔ live 是否存在漂移（任一漂移视为 P0）
-- 主流程数据是否具备
-- 异常流和边界数据是否具备
-- 是否缺少特定权限账号、商家、项目、订单或其它业务实体
+- does the catalog `tests/qa/test-data/seeds/catalog.json` exist (the data source of truth, see `references/catalog-management.md`)
+- does the catalog cover the seed keys and fields this feature needs (if not, add them at test-data planning or case design)
+- does a live-verification snapshot exist (`tests/e2e/seeds/current.json`, produced by `tests/e2e/seeds/discover.ts`, used for drift detection only)
+- is there any catalog ↔ live drift (any drift counts as P0)
+- is main-flow data available
+- is exception-flow and boundary data available
+- are specific accounts, merchants, projects, orders or other business entities missing
 
-## 结果分级
+## Result levels
 
-只允许输出三种结论：
+Only three conclusions are allowed:
 
-1. 全部通过：进入完整流程
-2. 部分缺失：进入降级模式，并明确跳过项
-3. 关键缺失：停止继续，先输出缺口和阻塞原因
+1. all clear: enter the full workflow
+2. partly missing: enter degraded mode and state the skipped items explicitly
+3. critically missing: stop, and report the gaps and blocking reasons first
 
-## 建议输出
+## Suggested output
 
 ```md
 ## Preflight Check
 
-- 输入文档：通过 / 缺失
-- 设计资料：通过 / 缺失
-- 前后端资料：通过 / 缺失
-- 已有 QA 基线：通过 / 缺失
-- 页面环境：通过 / 缺失
-- 接口环境：通过 / 缺失
-- Catalog `<domain>.json`：通过 / 缺失 / 部分覆盖
-- Live verification 快照：通过 / 缺失（仅 drift detect 用）
-- Catalog ↔ live 漂移：无 / 有（列具体 seed key）
-- 测试数据：通过 / 缺失
-- 自动化工具：通过 / 缺失
+- Input documents: pass / missing
+- Design references: pass / missing
+- Frontend and backend materials: pass / missing
+- Existing QA baseline: pass / missing
+- Page environment: pass / missing
+- API environment: pass / missing
+- Catalog `<domain>.json`: pass / missing / partially covering
+- Live verification snapshot: pass / missing (drift detection only)
+- Catalog ↔ live drift: none / present (list the seed keys)
+- Test data: pass / missing
+- Automation tools: pass / missing
 
-结论：完整执行 / 降级执行 / 阻塞
+Verdict: full execution / degraded execution / blocked
 ```

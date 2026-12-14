@@ -1,171 +1,189 @@
-# 断言强度公共标准
+# Assertion strength standard
 
-> 本文件聚焦**一件事**：让"功能用例 → e2e spec / HTTPRunner yaml"的翻译变成机械确定的过程。
+> This file covers **one thing**: make the translation from "functional case → e2e spec / HTTPRunner yaml"
+> a mechanical, deterministic step.
 >
-> 核心思想：**把功能用例 AC 写到足够具体，下游就不会偷懒**。如果 AC 模糊、AC 只写"用户看到提示"，下游 spec 作者就有空间用 affordance-only 断言绕过；如果 AC 写到接口契约 + DOM 终态 + 持久化，下游就**没有自由度可言**。
+> Core idea: **write the AC specific enough that downstream has no room to cut corners**. A vague AC ("the
+> user sees a prompt") leaves the spec author space to escape through affordance-only assertions. An AC
+> written to the API contract, the DOM end state and persistence leaves downstream **no freedom at all**.
 >
-> 与 [`automation-common-standards.md`](automation-common-standards.md) §1.1（第一性原则）一致。冲突时本文件优先。
+> Consistent with [`automation-common-standards.md`](automation-common-standards.md) §1.1 (first principles).
+> Where they conflict, this file wins.
 
-## §0 为什么需要这套标准
+## §0 Why this standard exists
 
-build-004 暴露了 2 个 HIGH 级 Bug（#6 Delete stub / #7 Export CSV 422），共同特征：
+build-004 surfaced two HIGH-severity bugs (#6 Delete stub / #7 Export CSV 422). Their common shape:
 
-- **AC 大致写对了**："#1259 从列表消失 + 刷新仍不显示"、"表头列数恰好 44"
-- **但作者偷懒**写出了 `expect(modal).toBeVisible()` 和 `expect(constArr.length).toBe(44)` 这种 stub 也能 PASS 的弱断言
-- 假 PASS 通过 close-gate，**漏 4 个 build**
+- **the AC was roughly right**: "#1259 disappears from the list and is still gone after a refresh", "the header has exactly 44 columns"
+- **but the author cut corners** and wrote `expect(modal).toBeVisible()` and `expect(constArr.length).toBe(44)` — assertions a stub implementation also passes
+- the false PASS cleared the close gate and **4 builds were missed**
 
-根本原因：AC 没把"**用户事后必须能观察到什么**"和"**实现错了会怎样失败**"显式列出来，作者凭借良心选择是否补全。
+Root cause: the AC never listed explicitly **what the user must be able to observe afterwards** and **how a
+wrong implementation would fail**; whether to fill that in was left to the author's conscience.
 
-解决思路（**唯一一条**）：每条 AC 必须按四层结构写完整，让下游翻译变成机械动作。
+The fix (**one rule**): every AC is written complete in four layers, which makes the downstream translation
+mechanical.
 
-## §1 AC 四层写法（按阶段分配填充责任）
+## §1 The four-layer AC (responsibility split by stage)
 
-四层 AC 是一个**跨两个 QA 阶段累积填充**的契约。每条 functional case 的"预期结果"列最终包含 4 层，但每层的填入时机不同：
+The four layers are a contract **filled in across two QA stages**. Every functional case's expected-result
+column ends up with four layers, but each layer is filled at a different point:
 
-| Layer | 内容 | 填入阶段 | 填入时责任 skill |
+| Layer | Content | Filled at | Skill responsible |
 | --- | --- | --- | --- |
-| Layer 1 接口契约（行为级） | 触发哪类查询/变更 + 带什么条件 + 调用次数 + 成功与否 | **开发前** | `qa-case-design` |
-| Layer 1 接口契约（wire-level） | 接口 operation 名 / 必传参数 / 字段路径 | **开发后** | `qa-execution-design`（落 field_matrix） |
-| Layer 2 接口响应（行为级） | 查询成功无业务错误 + 结果是否满足业务条件（每条/总数） | **开发前** | `qa-case-design` |
-| Layer 2 接口响应（wire-level） | status code / body 字段路径值 / `body.errors` 不存在 | **开发后** | `qa-execution-design`（落 field_matrix） |
-| Layer 3 DOM 终态 | 可定位元素 / 文案 / 状态徽标 / 起点态 + 终点态 | **开发前** | `qa-case-design` |
-| Layer 4 持久化校验 | 刷新页面 / 重新进入页面后状态保持 | **开发前** | `qa-case-design`（W 类必填） |
+| Layer 1 API contract (behavior level) | which query / mutation is triggered, with what conditions, how many calls, success or not | **before development** | `qa-case-design` |
+| Layer 1 API contract (wire level) | operation name, required parameters, field paths | **after development** | `qa-execution-design` (into the field_matrix) |
+| Layer 2 API response (behavior level) | the query succeeds without a business error, and the result meets the business condition (every row / total) | **before development** | `qa-case-design` |
+| Layer 2 API response (wire level) | status code, body field paths and values, absence of `body.errors` | **after development** | `qa-execution-design` (into the field_matrix) |
+| Layer 3 DOM end state | locatable elements, copy, state badges, start state plus end state | **before development** | `qa-case-design` |
+| Layer 4 persistence check | state survives a page reload or re-entry | **before development** | `qa-case-design` (mandatory for write cases) |
 
-**阶段规则（硬约束）**：
+**Stage rules (hard constraints)**:
 
-- `qa-case-design` 阶段：每条 case 必须写完 **Layer 1/2（行为级）+ Layer 3 + Layer 4 + 失败前提（DOM 层）**。Layer 1/2 写**行为级**契约——触发了哪类查询/变更、带什么筛选/输入条件、调用次数、成功与否、结果是否满足业务条件（如"每条都满足 Payment=Paid"）。**不写 wire-level**（operation 名 / `variables.*` / `data.*` / 字段路径 / 默认分页值）。
-- 不允许在 `qa-case-design` 阶段填具体接口 operation 名或响应字段，原因见 [`../../SKILL.md`](../../SKILL.md) §"工作流总览"硬规则"不要在开发前阶段提前设计接口测试和自动化映射"。
-- `qa-execution-design` 阶段：基于开发完成后的实际实现，把 Layer 1/2 的 wire-level（operation 名 + 字段路径 + 响应字段值断言）落到**独立的 field_matrix**（在 `tests/qa/api/{domain}/`，keyed by case_id），**不回写 functional md 的 Layer 1/2**——后者保持 case-design 的行为级终态。
-- `qa-execution-design` 阶段**不修改**功能 case 文件本身的其它内容（Layer 3/4、标题、ID、归属），只补 Layer 1/2。
+- at `qa-case-design`: every case writes **Layer 1/2 (behavior level) + Layer 3 + Layer 4 + failure preconditions (DOM level)**. Layer 1/2 states the **behavior-level** contract — which kind of query/mutation, with which filter/input conditions, how many calls, success or not, whether the result meets the business condition ("every row satisfies Payment=Paid"). **No wire-level** content (operation name / `variables.*` / `data.*` / field path / default pagination).
+- concrete operation names and response fields may not be filled at `qa-case-design`; the reason is the hard rule "do not design API tests and automation mapping before development" in [`../../SKILL.md`](../../SKILL.md) §workflow overview.
+- at `qa-execution-design`: against the implemented behavior, put the wire-level form of Layer 1/2 (operation name + field paths + response value assertions) into an **independent field_matrix** (`tests/qa/api/{domain}/`, keyed by `case_id`), and **never write it back into the functional md's Layer 1/2** — those stay behavior-level.
+- `qa-execution-design` **does not change** anything else in the functional case file (Layer 3/4, title, id, owner); it only adds Layer 1/2 wire-level detail.
 
-下面每层的具体内容定义如下。**注意：下列 Layer 1/2 定义是 wire-level 终态（由 `qa-execution-design` 落到 field_matrix）；`qa-case-design` 阶段只写其行为级形态（触发什么查询 + 条件 + 调用次数 + 成功与否 + 结果满足什么），不写 operation 名 / 字段路径**：
+The per-layer definitions below are the wire-level end state (landed by `qa-execution-design` in the
+field_matrix); `qa-case-design` writes only the behavior-level form (which query, conditions, call count,
+success or not, what the result satisfies), never an operation name or field path:
 
-### Layer 1 — 接口契约（动作触发了什么后端调用）
+### Layer 1 — API contract (which backend call the action triggers)
 
-只对 R-input / W 类 case 必填；R-only 类（仅初始展示）这一层留空写"无（仅展示）"。
+Mandatory only for read-input / write cases; a display-only case leaves it as "none (display only)".
 
-需要写的内容：
+State:
 
-- **operation 名 / mutation 名**（如 `deleteOrders` / `ExportOrders` / `searchOrders`）
-- **必传参数 + 字段路径**（如 `variables.ids` 包含 #1260 ID / `variables.filter.financialStatus = "paid"`）
-- **请求次数约束**（如"防连续点击：单次操作最多 1 次请求"）
+- **operation / mutation name** (e.g. `deleteOrders` / `ExportOrders` / `searchOrders`)
+- **required parameters and field paths** (e.g. `variables.ids` contains the id of #1260, `variables.filter.financialStatus = "paid"`)
+- **call-count constraint** (e.g. "double-click protection: at most one request per action")
 
-### Layer 2 — 接口响应（成功时响应应该长什么样）
+### Layer 2 — API response (what a successful response looks like)
 
-需要写的内容：
+State:
 
-- **status code**（一般 200）
-- **`body.errors` 必须不存在**（GraphQL 接口）
-- **关键字段值约束**（如 `body.data.orders.orders.every(o => o.financialStatus === "paid")`，引用 catalog 真值）
+- **status code** (usually 200)
+- **`body.errors` must be absent** (GraphQL APIs)
+- **key value constraints** (e.g. `body.data.orders.orders.every(o => o.financialStatus === "paid")`, citing catalog truth)
 
-### Layer 3 — DOM 终态（动作完成后页面应该呈现什么）
+### Layer 3 — DOM end state (what the page shows when the action finishes)
 
-需要写的内容：
+State:
 
-- 元素出现 / 消失 / 文本内容（用具体可定位的元素，如"`#1260` 行不再出现在表格 tbody"）
-- 状态徽标 / 提示 banner 文案（catalog 真值）
-- 对所有 R-input / W 类必填
+- an element appears / disappears / its text content (a locatable element, e.g. "row `#1260` no longer appears in the table tbody")
+- state badge or banner copy (catalog truth)
+- mandatory for every read-input / write case
 
-### Layer 4 — 持久化校验（仅 W 类）
+### Layer 4 — persistence check (write cases only)
 
-需要写的内容：
+State:
 
-- 刷新页面 / 重新进入页面后，状态依然如 Layer 3 所述
-- 如不持久化（只刷新当前内存），写"无（不需要持久化）"
+- after a reload or re-entry the state still matches Layer 3
+- when it is genuinely not persisted (memory only), write "none (no persistence needed)"
 
-### 末尾 — 失败前提（强制）
+### Trailing — failure preconditions (mandatory)
 
-每条 AC 末尾必须列出 ≥ 2 个"实现错误会让本 AC 哪一层不通过"，例：
+Every AC ends with ≥ 2 statements of "which implementation error makes which layer fail", e.g.:
 
 ```
-失败前提：
-  - FE 不发出 deleteOrders 请求（含 stub 实现）→ Layer 1 不满足
-  - 接口收到请求但没真删 → Layer 4 不满足
-  - DOM 渲染没刷新 → Layer 3 不满足
+Failure preconditions:
+  - the FE sends no deleteOrders request (stubbed implementation) → Layer 1 unmet
+  - the API receives the request but does not delete → Layer 4 unmet
+  - the DOM does not re-render → Layer 3 unmet
 ```
 
-写不出 ≥ 2 条 = AC 没设计清楚 → 必须先回上游补 AC。
+Fewer than two means the AC is not designed → go back upstream and complete it.
 
-### E2E composite case 的强化（**Step 2 产物专用**）
+### Strengthening for E2E composite cases (**Step 2 output only**)
 
-当 case 来自 [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §1 Step 2（端到端主流程 composite case），上述 4 层 AC 必须满足以下**额外约束**——否则该 case 退化为 atomic case 的串联，失去 E2E 价值。
+When a case comes from [`../process/case-design-workflow.md`](../process/case-design-workflow.md) §1 Step 2
+(the end-to-end main-flow composite case), the four layers must additionally satisfy the constraints below —
+otherwise the case degrades into a chain of atomic cases and loses its E2E value.
 
-**阶段适用性**：本节强化约束按 §1 的阶段规则分配——`qa-case-design` 阶段填 Layer 1/2 行为级整链路序列（依次触发哪些查询/变更 + 依赖关系）+ Layer 3 / Layer 4 强化（DOM 序列 + 持久化必填 + 失败前提 ≥ 3 条覆盖中间 DOM 转换点）；`qa-execution-design` 阶段补 Layer 1 / Layer 2 的 wire-level（整链路 BFF operation 名顺序 + 每次响应字段，并追加 ≥ 1 条"任一中间 BFF 步骤错误"失败前提）。
+**Stage applicability**: these constraints follow the §1 stage rules — `qa-case-design` fills the
+behavior-level whole-chain sequence for Layer 1/2 (which queries/mutations in which order plus their
+dependencies) and the Layer 3 / Layer 4 strengthening (DOM sequence, mandatory persistence, ≥ 3 failure
+preconditions covering intermediate DOM transitions); `qa-execution-design` adds the Layer 1 / Layer 2 wire
+level (the ordered BFF operations of the whole chain plus each response's fields, and at least one
+"any intermediate BFF step errors" failure precondition).
 
-| Layer | atomic case 要求 | E2E composite case 额外要求 |
+| Layer | Atomic case | E2E composite case extra requirement |
 | --- | --- | --- |
-| Layer 1 接口契约（行为级 @case-design / wire-level @execution-design） | 单次查询/变更 | **case-design**：写整链路的**行为级序列**（依次触发哪些查询/变更 + 依赖关系，如：先按条件查列表 → 提交创建 → 重新查列表），**不写 operation 名**。**execution-design**：补整链路 BFF operation 名顺序（如 `1. validateHostname → 2. createCustomDomain → 3. listCustomDomains`）+ 字段路径。 |
-| Layer 2 接口响应（行为级 @case-design / wire-level @execution-design） | 单次响应 | **case-design**：写每步的行为级判定（成功与否 + 结果是否满足业务条件）。**execution-design**：补每次响应字段（与 Layer 1 的 N 次 operation 一一对应），至少 1 次含**最终持久化字段**（如新建实体 id）。 |
-| Layer 3 DOM 终态（case-design 阶段必填） | 单次动作的最终页面状态 | **整条流程的 DOM 序列**：流程**起点态**（如空态文案 / 列表为空）+ 中间**关键 DOM 转换点**（如 modal 打开、字段填入、提交期间 disable + spinner）+ **终点态**（如新增行显示 + 关键字段值 + 关闭 modal 后回到列表）必须都写。中间 modal / drilldown 关闭状态可省略，但**不允许只写起点态和终点态而省略中间状态**。 |
-| Layer 4 持久化校验 | W 类必填、R-only 可写"无" | **永远必填**——E2E 主流程必然涉及持久化，不允许写"无（不需要持久化）" |
-| 失败前提 | ≥ 2 条 | **≥ 3 条**，case-design 阶段必须覆盖"任一中间 DOM 步骤未达到预期"场景（如 modal 未打开 / 提交期间无 loading 视觉 / 终点态未刷新 / 持久化回退）；execution-design 阶段追加"任一中间 BFF 步骤错误"场景（如 Layer 1 第 2 步失败、Layer 2 partial 响应等）。 |
+| Layer 1 API contract (behavior level @case-design / wire level @execution-design) | a single query or mutation | **case-design**: write the whole-chain **behavior-level sequence** (which queries/mutations in order plus dependencies, e.g. query the list by condition → submit a create → re-query the list), **no operation names**. **execution-design**: add the ordered BFF operation names (`1. validateHostname → 2. createCustomDomain → 3. listCustomDomains`) plus field paths. |
+| Layer 2 API response (behavior level @case-design / wire level @execution-design) | a single response | **case-design**: write each step's behavior-level verdict (success or not, whether the result meets the business condition). **execution-design**: add each response's fields (one per Layer 1 operation), at least one containing the **final persisted field** (e.g. the id of the created entity). |
+| Layer 3 DOM end state (mandatory at case-design) | the final page state of one action | **the DOM sequence of the whole flow**: the **start state** (empty copy / empty list) + the **key intermediate DOM transitions** (modal opened, fields filled, disabled plus spinner while submitting) + the **end state** (new row shown with its key field values, back on the list after the modal closes). Closing intermediate modals or drilldowns may be omitted, but **writing only start and end states and skipping the middle is not allowed**. |
+| Layer 4 persistence check | mandatory for write cases, "none" allowed for display-only | **always mandatory** — an E2E main flow always persists something; "none (no persistence needed)" is not allowed |
+| Failure preconditions | ≥ 2 | **≥ 3**, and at case-design they must cover "any intermediate DOM step misses its expectation" (modal never opens / no loading visual while submitting / end state not refreshed / persistence lost); execution-design adds "any intermediate BFF step errors" (Layer 1 step 2 fails, Layer 2 partial response ...). |
 
-#### E2E case 反模式（禁止）
+#### E2E case anti-patterns (forbidden)
 
-- ❌ Layer 1 在 case-design 阶段就硬塞具体 operation 名 → 违反 [`../../SKILL.md`](../../SKILL.md) 硬规则"不要在开发前阶段提前设计接口测试和自动化映射"
-- ❌ Layer 1 在 execution-design 阶段只写最后一次 mutation（漏前面的校验 query）→ 失去整链路追溯能力
-- ❌ Layer 3 只写起点态和终点态，省略中间 DOM 转换点 → 无法验证 user journey 的关键节点
-- ❌ Layer 4 写"无（前端 state）"→ E2E 主流程必然涉及持久化，不允许豁免
-- ❌ 失败前提全部聚焦在终点态 → 失去对中间步骤错误的覆盖
-- ❌ 把多个原子 case 直接 concat 当成 E2E case → 没有整链路追溯，只是 atomic 罗列
+- ❌ stuffing concrete operation names into Layer 1 at case-design → violates the hard rule "do not design API tests and automation mapping before development" in [`../../SKILL.md`](../../SKILL.md)
+- ❌ writing only the last mutation in Layer 1 at execution-design (dropping the earlier validation queries) → the whole chain is no longer traceable
+- ❌ writing only start and end states in Layer 3 → the key nodes of the user journey cannot be verified
+- ❌ writing "none (frontend state)" in Layer 4 → an E2E main flow always persists something, no exemption
+- ❌ concentrating every failure precondition on the end state → no coverage of intermediate step errors
+- ❌ concatenating several atomic cases and calling it an E2E case → no whole-chain traceability, just a list
 
-## §2 范例对照
+## §2 Contrast
 
-### 反例（build-004 实际写法）
-
-```
-TC-OD-001 删除普通订单后从列表消失
-预期结果：
-  1. 弹窗文案 "此操作将从系统中移除所选订单..."
-  2. #1259 从列表消失
-  3. 刷新仍不显示
-```
-
-**问题**：第 2、3 条像"DOM 终态"和"持久化"，但没写"FE 必须发什么请求"——给 spec 作者留下选择"只查 modal 文案就完了"的空间。
-
-### 正例（按本标准写）
+### Counter-example (what build-004 actually wrote)
 
 ```
-TC-RN-020 删除已归档笔记后从列表消失
-输入：seed sample-archived（已归档笔记，无评论、不可点赞）
-用户动作：
-  1. 在 #1260 行勾选 row checkbox
-  2. 点击批量栏 Delete 按钮
-  3. 在弹出 modal 中点击 Delete 确认按钮
+TC-OD-001 delete a normal order and it disappears from the list
+Expected result:
+  1. dialog copy "this removes the selected orders from the system..."
+  2. #1259 disappears from the list
+  3. still gone after a refresh
+```
 
-预期结果：
+**Problem**: items 2 and 3 look like "DOM end state" and "persistence", but nothing says which request the
+FE must send — leaving the spec author free to check only the dialog copy.
 
-[Layer 1 接口契约]
-  - 接口收到 mutation，operation=deleteNote
-  - variables.ids 包含 seed sample-archived 的 id
-  - 整个动作触发恰好 1 次 deleteNote 请求
+### Good example (written to this standard)
 
-[Layer 2 接口响应]
+```
+TC-RN-020 delete an archived note and it disappears from the list
+Input: seed sample-archived (an archived note, no comments, not likeable)
+User actions:
+  1. tick the row checkbox on row #1260
+  2. click the Delete button in the bulk bar
+  3. click the Delete confirm button in the modal
+
+Expected result:
+
+[Layer 1 API contract]
+  - the API receives a mutation with operation=deleteNote
+  - variables.ids contains the id of seed sample-archived
+  - the whole action triggers exactly 1 deleteNote request
+
+[Layer 2 API response]
   - HTTP 200
-  - body.errors 不存在
+  - body.errors absent
   - body.data.deleteOrders.success === true
 
-[Layer 3 DOM 终态]
-  - 弹窗文案 = "此操作将从系统中移除所选订单，不影响上游原始数据"
-  - 点 Delete 确认后 modal 关闭
-  - #1260 行不再出现在订单列表 table tbody
+[Layer 3 DOM end state]
+  - dialog copy = "this removes the selected orders from the system, the upstream source data is untouched"
+  - after confirming Delete the modal closes
+  - row #1260 no longer appears in the order list table tbody
 
-[Layer 4 持久化校验]
-  - 重新加载 /os/orders 后，#1260 不在列表中
+[Layer 4 persistence check]
+  - after reloading /os/orders, #1260 is not in the list
 
-失败前提：
-  - FE 不发 deleteOrders 请求（含 stub 实现）→ Layer 1 不满足
-  - 请求 variables.ids 不含 #1260 → Layer 1 不满足
-  - 响应 errors 字段非空 → Layer 2 不满足
-  - DOM 仍显示 #1260 → Layer 3 不满足
-  - 刷新后 #1260 重新出现 → Layer 4 不满足
+Failure preconditions:
+  - the FE sends no deleteOrders request (stubbed implementation) → Layer 1 unmet
+  - variables.ids excludes #1260 → Layer 1 unmet
+  - the response errors field is not empty → Layer 2 unmet
+  - the DOM still shows #1260 → Layer 3 unmet
+  - #1260 reappears after the refresh → Layer 4 unmet
 ```
 
-下游 spec 作者面对正例 AC，**没有偷懒空间**：每个 Layer 都对应一条具体可写的断言。
+Faced with the good example, the downstream spec author **has no room to cut corners**: every layer maps to
+one concrete assertion.
 
-## §3 下游翻译规则（spec / yaml 作者读 AC 后怎么写）
+## §3 Downstream translation rules (how spec / yaml authors consume an AC)
 
-### Playwright spec 翻译
+### Playwright spec translation
 
 ```typescript
 test('TC-OD-001 ...', async ({ page }) => {
@@ -175,38 +193,38 @@ test('TC-OD-001 ...', async ({ page }) => {
     if (/deleteOrders/.test(body)) mutationRequest = r
   })
 
-  // [用户动作 1-3] 直接映射成 click 序列
+  // [user actions 1-3] map straight to a click sequence
   await loadOrdersPage(page)
   await rowCheckbox(page, orderId).click()
   await page.getByRole('button', { name: /^Delete$/ }).first().click()
   await page.locator('[role=dialog]').getByRole('button', { name: /^Delete$/ }).click()
 
-  // [Layer 1 接口契约]
+  // [Layer 1 API contract]
   await expect.poll(() => mutationRequest, { timeout: 5_000 }).not.toBeNull()
   const reqBody = JSON.parse(mutationRequest.postData()!)
   expect(reqBody.variables.ids).toContain(orderId)
 
-  // [Layer 2 接口响应] — 通过 waitForResponse 抓
-  // (此处也可在 page.on('response') 中验)
+  // [Layer 2 API response] — captured through waitForResponse
+  // (this can also be verified inside page.on('response'))
 
-  // [Layer 3 DOM 终态]
+  // [Layer 3 DOM end state]
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(rowOf(page, orderId)).not.toBeVisible()
 
-  // [Layer 4 持久化校验]
+  // [Layer 4 persistence check]
   await page.reload()
   await expect(rowOf(page, orderId)).not.toBeVisible()
 })
 ```
 
-每个 Layer 对应代码块都是机械翻译，**没有"我觉得这样断言够了"的判断**。
+Each layer maps to one code block — a mechanical translation, **no "I think this is enough" judgment**.
 
-### HTTPRunner yaml 翻译
+### HTTPRunner yaml translation
 
-yaml 通常只能 cover Layer 1 / Layer 2（接口层），不能 cover Layer 3 / Layer 4（DOM 终态）。所以：
+yaml can usually cover only Layer 1 / Layer 2 (the API layer), not Layer 3 / Layer 4 (DOM end state). So:
 
 ```yaml
-- name: "TC-OD-001 — Layer 1+2 接口契约 + 响应（Layer 3/4 由 Playwright 担保）"
+- name: "TC-OD-001 — Layer 1+2 contract and response (Layer 3/4 guaranteed by Playwright)"
   request:
     url: /graphql
     method: POST
@@ -216,58 +234,65 @@ yaml 通常只能 cover Layer 1 / Layer 2（接口层），不能 cover Layer 3 
         ids: ["${seed_paid_unfulfilled_id}"]
   validate:
     - {check: status_code, comparator: equals, expect: 200}
-    - {check: 'body.errors', comparator: not_exists}        # Layer 2
-    - {check: 'body.data.deleteOrders.success', comparator: equals, expect: true}  # Layer 2
+    - {check: 'body.errors', comparator: not_exists}                                # Layer 2
+    - {check: 'body.data.deleteOrders.success', comparator: equals, expect: true}   # Layer 2
 ```
 
-> 注：当前 BE 没有 deleteOrders mutation（Bug #6），上面这个 yaml step 会 fail — **这正是 R4 反推自检的体现**：测试该红就红，证明实现缺口。
+> Note: when the BE does not implement the `deleteOrders` mutation (bug #6), this yaml step fails — **which
+> is exactly the reverse self-check working**: a test that should be red is red, proving the gap.
 
-## §4 兜底 lint（仅 3 条最小红线）
+## §4 Backstop lints (3 minimal red lines only)
 
-绝大多数"测试形态错误"由 §1 AC 写法防住。Lint 只兜底 3 类**纯代码异味**——它们与 case 设计无关，是写代码时的低级错误：
+Almost every "wrong test shape" is prevented by the §1 AC writing rule. The lint only backstops three
+**pure code smells** — unrelated to case design, low-level mistakes made while writing code:
 
-| 规则 | 含义 | 示例 |
+| Rule | Meaning | Example |
 |---|---|---|
-| **F1 vacuous constant** | `expect(<literal>).toBe(<same literal>)` 或 `expect(<localConst>.length).toBe(N)` 中常量同文件定义 | `expect(44).toBe(44)` / `expect(FIELDS.length).toBe(3)` |
-| **F2 空 catch 吞网络断言** | `waitForRequest` / `waitForResponse` 后接空 catch | `await responsePromise.catch(() => null)` |
-| **F12 < 2 expect** | 单个 test 内业务 expect 少于 2 条 | "只 expect 一个 toBeVisible 就完了"——不可能验证动作+结果 |
+| **F1 vacuous constant** | `expect(<literal>).toBe(<same literal>)`, or `expect(<localConst>.length).toBe(N)` where the constant is defined in the same file | `expect(44).toBe(44)` / `expect(FIELDS.length).toBe(3)` |
+| **F2 empty catch swallowing a network assertion** | `waitForRequest` / `waitForResponse` followed by an empty catch | `await responsePromise.catch(() => null)` |
+| **F12 fewer than 2 expects** | a single test with fewer than 2 business expects | "one toBeVisible and done" — cannot verify both action and result |
 
-**故意只留 3 条**：F1/F2/F12 是"作者就算 AC 写得对，写代码时也容易踩"的低级错误，需要机械兜住。其它"高级"问题（mutation probe、affordance-only、sentinel）由 §1 AC 写法上游解决，不需要 lint 重复检查。
+**Deliberately only 3**: F1/F2/F12 are mistakes an author makes while writing code even with a correct AC, so
+they need mechanical coverage. The "advanced" problems (mutation probes, affordance-only, sentinels) are
+solved upstream by the §1 AC rule and need no duplicate lint.
 
-## §5 节点引用矩阵（精简版）
+## §5 Node reference matrix (condensed)
 
-只有 2 个节点强制依赖本标准：
+Only two nodes depend on this standard directly:
 
-| 节点 | 引用本文件第几条 | 检查动作 |
+| Node | Sections referenced | Check performed |
 |---|---|---|
-| `qa-case-design` | §1 + §2 | AC 必须按 4 层结构写；末尾必须 ≥ 2 条失败前提；写不出来 → 拒绝合并，回头补 AC |
-| `qa-design-review` | §1 + §2 | review 时审 AC 是否齐 4 层；任一层缺失 → REVISE |
-| `qa.sh can-close` | §4 | 跑 3 条 lint，按 `assertion-strength-config.yaml` mode 决定阻塞 |
+| `qa-case-design` | §1 + §2 | the AC must be written in four layers and end with ≥ 2 failure preconditions; if not, refuse to merge and send it back |
+| `qa-design-review` | §1 + §2 | review whether all four layers are present; a missing layer → REVISE |
+| `qa.sh can-close` | §4 | runs the 3 lints, and the `assertion-strength-config.yaml` mode decides whether it blocks |
 
-下游 `qa-execution-design` / `qa-automation` / `qa-report` **不需要**额外引用——它们只是按 §1 AC 翻译，没有自由度，无需独立约束。
+The downstream `qa-execution-design` / `qa-automation` / `qa-report` need **no** extra reference — they
+translate the §1 AC mechanically, have no freedom, and need no separate constraint.
 
-## §6 执行模式
+## §6 Execution modes
 
-由 [`assertion-strength-config.yaml`](assertion-strength-config.yaml) 控制：
+Controlled by [`assertion-strength-config.yaml`](assertion-strength-config.yaml):
 
 ```yaml
-mode: warn-only   # 默认；lint 输出违规但不阻塞
-# 或 strict      # 任一新增 error vs baseline → 拒绝 close-gate
-# 或 off         # 完全跳过
+mode: warn-only   # default: report violations without blocking
+# or strict      # any new error versus the baseline refuses the close gate
+# or off         # skip entirely
 ```
 
-baseline 存放在 `assertion-strength-baseline.json`（rolling 文件，永远只有一份），跑 `npx tsx scripts/lint-spec-assertions.ts --update-baseline` 滚动更新。
+The baseline lives in `assertion-strength-baseline.json` (a rolling file, always exactly one); refresh it
+with `npx tsx scripts/lint-spec-assertions.ts --update-baseline`.
 
-## §7 例外
+## §7 Exceptions
 
-如有正当理由临时豁免某条规则，spec 顶部加注释：
+To waive a rule temporarily with a justified reason, add a comment at the top of the spec:
 
 ```typescript
 /**
  * @lint-allow F1
- * 理由：常量数组本身就是接口契约的一部分，断言 length=44 等价于"接口契约长度匹配"
- * 关联 issue：#XXXX
+ * Reason: the constant array is itself part of the API contract, so asserting length=44 means
+ * "the contract length matches".
+ * Issue: #XXXX
  */
 ```
 
-`@lint-allow` 必须 + 关联 issue；review 时人工核验合理性。
+`@lint-allow` requires an issue reference; review verifies it by hand.
