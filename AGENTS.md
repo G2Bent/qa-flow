@@ -60,8 +60,12 @@
 
 ## 3.1 前置
 
-`python3 -m venv .venv && source .venv/bin/activate && pip install -r scripts/requirements.txt`。
-`behavior-model` 与 `baseline` 读 YAML，缺 PyYAML 会 ImportError；系统 python3 装不上（macOS externally-managed），必须 venv。
+**开工前先跑 `./scripts/qa.sh doctor --for <design|automation|execution>`。** 缺必需项时，把缺项和补齐命令
+告诉用户，问一句要不要执行 `--install`；用户确认后再继续。不要一边跑一边发现缺东西——
+那是别人放弃这套流程最常见的原因。
+
+`qa.sh` 会自动选择解释器（`QA_PYTHON` > `.venv` > 系统 `python3`），所以建了 venv 不必 `source`。
+`behavior-model` 与 `baseline` 读 YAML，缺 PyYAML 会 ImportError；macOS 系统 python 装不上，`doctor` 会建 venv。
 
 ## 4. 配置
 

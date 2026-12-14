@@ -4,6 +4,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
+# qa-doctor 装完依赖后，子进程（baseline / derive-obligations 等）应当用同一个解释器。
+export QA_FLOW_ROOT="$ROOT_DIR"
+
 # 可选配置文件 qa.env（bash 语法）。存在即加载；外部已导出的环境变量优先于文件里的值。
 if [ -f "$ROOT_DIR/qa.env" ]; then
   _qa_env_pre="$(export -p)"
@@ -28,6 +31,7 @@ Usage:
   scripts/qa.sh lint-manifest <path> [--allow-missing-files]
   scripts/qa.sh check-review <feature> <node> --artifact <path> --reviewer <id> [--decision]
   scripts/qa.sh lint-docs [path ...]
+  scripts/qa.sh doctor [--for design|automation|execution] [--install]
   scripts/qa.sh rerun-failed <feature> [--final]
   scripts/qa.sh help [command]
 
@@ -178,11 +182,26 @@ fail() {
   exit 1
 }
 
+# 解释器选择：QA_PYTHON > .venv > 系统 python3。
+# 有了这一步，「建了 venv 但忘了 source」不会再变成一个坑——qa.sh 自己会用它。
+pick_python() {
+  if [ -n "${QA_PYTHON:-}" ] && [ -x "${QA_PYTHON}" ]; then
+    echo "${QA_PYTHON}"
+    return
+  fi
+  if [ -x "$ROOT_DIR/.venv/bin/python" ]; then
+    echo "$ROOT_DIR/.venv/bin/python"
+    return
+  fi
+  echo "python3"
+}
+PYTHON_BIN="$(pick_python)"
+
 run_state_machine() {
   local cmd="$1"
   shift
 
-  python3 - "$cmd" "$ROOT_DIR" "$@" <<'PY'
+  "$PYTHON_BIN" - "$cmd" "$ROOT_DIR" "$@" <<'PY'
 from __future__ import annotations
 
 import argparse
@@ -198,6 +217,42 @@ from typing import Any
 
 CMD = sys.argv[1]
 ROOT = Path(sys.argv[2])
+
+# 会被环境卡住的节点：进节点前先查一次，缺东西当场说清楚，而不是跑到一半失败。
+PREFLIGHT_TARGETS = {"automation": "automation", "execution": "execution"}
+
+
+def env_preflight(node: str) -> None:
+    target = PREFLIGHT_TARGETS.get(node)
+    if not target:
+        return
+    script = ROOT / "scripts" / "qa-doctor.py"
+    if not script.exists():
+        return
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), "--for", target, "--json"],
+            cwd=str(ROOT), capture_output=True, text=True, timeout=180,
+        )
+        report = json.loads(proc.stdout)
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError):
+        return
+    blocking = [it for it in report.get("items", []) if it["id"] in report.get("blocking", [])]
+    if not blocking:
+        return
+    names = "、".join(it["name"] for it in blocking)
+    fixes = [f"{it['name']}：{it['fix']}" for it in blocking]
+    if os.environ.get("QA_STRICT_ENV") == "1":
+        fail(
+            f"Node: {node}\n环境未就绪（QA_STRICT_ENV=1）",
+            [f"缺少 {len(blocking)} 项：{names}"] + fixes,
+            [f"scripts/qa.sh doctor --for {target} --install", "或导出 QA_STRICT_ENV=0 允许在别处执行后再回填产物"],
+        )
+    print(f"  ⚠ 环境自检：{node} 阶段还缺 {len(blocking)} 项 —— {names}")
+    for line in fixes:
+        print(f"     - {line}")
+    print(f"     补齐：scripts/qa.sh doctor --for {target} --install")
+    print("     若这一阶段改在别的机器或 CI 上执行、产物回填回来即可，忽略本提示。")
 # Several call sites (case-design lint, fidelity lint) reference REPO_ROOT;
 # keep it as an alias of ROOT so both names resolve to the repo root.
 REPO_ROOT = ROOT
@@ -2623,6 +2678,7 @@ def do_enter(args: argparse.Namespace) -> None:
     node = args.node
     if node not in STATE_NODES:
         fail(f"Feature: {feature}\nNode: {node}", ["unknown node"], ["use `scripts/qa.sh help` to inspect supported nodes"])
+    env_preflight(node)
 
     path = workflow_path(feature)
     state = load_state(path)
@@ -3237,6 +3293,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
 def do_complete(args: argparse.Namespace) -> None:
     feature = args.feature
     node = args.node
+    env_preflight(node)
     if node not in COMPLETABLE_NODES:
         fail(
             f"Feature: {feature}\nNode: {node}",
@@ -3918,7 +3975,8 @@ expected_changes: []  # 需求明确要变的行为，写路径前缀
         "下一步:",
         f"  1. 把 {rel_display(prd_path)} 写成真实需求，条款编号从 AC-001 开始",
         "  2. 填 00-behavior-model.yaml 的 controls，跑 derive-obligations --strict",
-        f"  3. ./scripts/qa.sh enter {feature} gap-analysis",
+        f"  3. ./scripts/qa.sh doctor --for design     # 环境缺什么一次性补齐，别跑到一半才发现",
+        f"  4. ./scripts/qa.sh enter {feature} gap-analysis",
     ])
     succeed("PASS: feature 已初始化" if created else "PASS: 已有产物，无需初始化", lines)
 
@@ -4109,6 +4167,10 @@ main() {
       ;;
     init|enter|complete|status|route|profile|can-close|lint-manifest|check-review|lint-docs)
       run_state_machine "$cmd" "${@:2}"
+      ;;
+    doctor)
+      shift
+      exec "$PYTHON_BIN" "$ROOT_DIR/scripts/qa-doctor.py" "$@"
       ;;
     rerun-failed)
       shift

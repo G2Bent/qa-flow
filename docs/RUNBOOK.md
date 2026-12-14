@@ -4,10 +4,20 @@
 
 ## 0. 一次性准备
 
+先自检环境，缺什么当场补齐——不要等跑到 execution 才发现没浏览器：
+
+```bash
+./scripts/qa.sh doctor --install   # 建 .venv、装 PyYAML/tsx/浏览器，按阶段判断
+```
+
+再填业务配置：
+
 ```bash
 cp qa.env.example qa.env     # 填被测站点、账号、接口地址
 cd tests/e2e && npm install  # 只有要跑 UI 自动化时
 ```
+
+`doctor` 默认只警告；想让它硬阻断（比如 CI），导出 `QA_STRICT_ENV=1`。
 
 验证配置对不对，最快的办法是让登录跑一遍：
 

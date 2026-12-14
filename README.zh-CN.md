@@ -75,13 +75,23 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 
 ## 快速开始
 
-### 1. 装依赖
+### 1. 环境自检（clone 之后第一件事）
 
 ```bash
 git clone <this-repo> my-qa && cd my-qa
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r scripts/requirements.txt     # 只有 PyYAML，behavior-model 与 baseline 要用
+./scripts/qa.sh doctor              # 缺什么一目了然；必需项缺失时返回非零
+./scripts/qa.sh doctor --install    # 缺什么装什么（按最新版本），装完自动复查
 ```
+
+`doctor` 按阶段判定依赖，不会一上来就要求装浏览器：
+
+| 阶段 | 需要 |
+|---|---|
+| 设计（gap-analysis → execution-design） | python3.9+、PyYAML |
+| automation | 再加 Node 20+、tsx（`npm ci`） |
+| execution | 再加 Playwright 包与浏览器，或接口 runner（pytest / hrp 二选一） |
+
+它建好 `.venv` 之后，`qa.sh` 会自动使用它——不必记得 `source`。细节见 `docs/DEPENDENCIES.md`。
 
 ### 2. 看一次完整跑完的结果
 
@@ -126,7 +136,7 @@ cp qa.env.example qa.env                 # 填被测站点、账号、接口地�
 CI（`.github/workflows/qa.yml`）在每次 push / PR 上跑同样三件事：文档校验、端到端自检、示例产物一致性。
 
 改过门禁或状态机，提交前先跑端到端自检：它造一个合成 feature 走完十个节点，逐个注入反例证明门禁
-真的会拦，最后清理干净（60 条断言）。
+真的会拦，最后清理干净（61 条断言）。
 
 ```bash
 python3 scripts/qa-flow-selftest.py            # 跑全部
@@ -158,7 +168,7 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 | 依赖 | 何时必需 | 说明 |
 |---|---|---|
 | bash、python3.9+ | 总是 | 状态机与门禁是 python 写的，`qa.sh` 只是外壳 |
-| **PyYAML**（用 venv 装） | 走 `behavior-model` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv |
+| **PyYAML**（`doctor --install` 会建 venv 装） | 走 `behavior-model` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv；`qa.sh` 会自动挑 `.venv` |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | 首次 `npx` 会联网下载，离线环境需预装 |
 | `hrp`（HTTPRunner） | 只跑接口自动化时 | 不装也能完成到 `automation`，只是 `execution` 跑不了 |
 
@@ -190,6 +200,7 @@ design/                     设计稿与 UX 说明
 | `docs/MANIFEST.md` | 写 `04-execution-manifest.json`：字段规格 + 7 类报错 |
 | `docs/BEHAVIOR-MODEL.md` | 写 `00-behavior-model.yaml`：5 种控件怎么选、用错什么后果 |
 | `docs/RUNBOOK.md` | 人肉操作手册：一轮从哪开始、在哪停、出问题怎么排 |
+| `docs/DEPENDENCIES.md` | 装依赖之前：三档依赖、`doctor` 用法、离线环境怎么预置 |
 | `AGENTS.md` / `CLAUDE.md` | 给编码代理的完整规则 |
 | `flows/README.md` | 每个节点对应哪份执行说明 |
 | `.agents/skills/qa-skill/SKILL.md` | 规则层的唯一入口 |

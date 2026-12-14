@@ -587,6 +587,18 @@ def main() -> int:
             return 2
 
     print(f"=== qa flow 自检 (feature={F}) ===\n")
+
+    # ---- 环境自检：doctor 必须能按阶段判定，且设计阶段不要求浏览器 ----
+    print("[0] doctor · 环境自检")
+    rc, out = sh([sys.executable, "scripts/qa-doctor.py", "--for", "design", "--json"])
+    detail = out
+    try:
+        report = json.loads(out)
+        ok = rc == 0 and report.get("target") == "design" and isinstance(report.get("items"), list)
+    except json.JSONDecodeError:
+        ok = False
+    check("doctor 在 design 阶段可通过（不要求浏览器）", ok, detail)
+
     try:
         # ---- 缺陷 F1：全新需求还没有 functional 目录时，G1/G2 曾静默 return [] ----
         print("[1] gap-analysis · 全新 feature 无 functional 目录")

@@ -2,6 +2,19 @@
 
 版本号只表示「契约变了没有」：`0.x` 阶段门禁与目录契约仍可能调整，接入方以 `docs/` 为准。
 
+## Unreleased
+
+### 环境自检
+
+- 新增 `scripts/qa.sh doctor`：按阶段判定依赖（design 只要 python + PyYAML；automation 加 Node/tsx；
+  execution 加 Playwright 或接口 runner），缺项直接给可粘贴命令
+- `--install` 按最新版本补齐（自动建 `.venv`、`pip install -U`、`npm install`、
+  `npx playwright install chromium`；Node/python 这类系统级依赖只给命令不代装）
+- `enter` / `complete` 在 `automation`、`execution` 边界自动查一次，缺项当场提示；
+  默认只警告（允许「本地写产物、CI 跑执行、报告回填」），`QA_STRICT_ENV=1` 时硬阻断
+- `qa.sh` 自动选择解释器（`QA_PYTHON` > `.venv` > 系统 `python3`），建了 venv 不必 `source`
+- 新增 `docs/DEPENDENCIES.md`；自检套件加一条 doctor 断言（61 条）
+
 ## v0.1.0 — 2026-12-13
 
 首个可接入版本。

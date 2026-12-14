@@ -77,13 +77,23 @@ Full rules: `tests/qa/_FLOW-GATES-GUIDE.md` and `.agents/skills/qa-skill/referen
 
 ## Quick start
 
-### 1. Set up
+### 1. Check the environment
 
 ```bash
 git clone <this-repo> my-qa && cd my-qa
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r scripts/requirements.txt     # PyYAML only: needed by behavior-model and baseline
+./scripts/qa.sh doctor              # what is missing, and whether it blocks
+./scripts/qa.sh doctor --install    # install what is missing (latest), then re-check
 ```
+
+`doctor` is stage-aware: it does not demand a browser up front.
+
+| Stage | Needs |
+|---|---|
+| Design (gap-analysis → execution-design) | python3.9+, PyYAML |
+| automation | plus Node 20+, tsx (`npm ci`) |
+| execution | plus the Playwright package and browsers, or an API runner (pytest / hrp, either one) |
+
+Once it creates `.venv`, `qa.sh` uses it automatically — no need to remember `source`. Details: `docs/DEPENDENCIES.md`.
 
 ### 2. Look at a completed run
 
@@ -132,7 +142,7 @@ end-to-end self-test, and example consistency.
 
 After changing a gate or the state machine, run the end-to-end self-test before committing. It creates a
 synthetic feature, walks all ten nodes, injects counter-examples proving each gate really rejects, then cleans
-up (60 assertions):
+up (61 assertions):
 
 ```bash
 python3 scripts/qa-flow-selftest.py            # full run
@@ -167,7 +177,7 @@ The workflow is stack-agnostic; only these layers are swapped:
 | Dependency | Needed when | Notes |
 |---|---|---|
 | bash, python3.9+ | Always | The state machine and gates are Python; `qa.sh` is a thin shell |
-| **PyYAML** (in a venv) | `behavior-model` / `baseline` nodes | System Python on macOS is externally managed; use a venv |
+| **PyYAML** (installed into a venv by `doctor --install`) | `behavior-model` / `baseline` nodes | System Python on macOS is externally managed; `qa.sh` picks `.venv` automatically |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | First `npx` run downloads; pre-install in offline environments |
 | `hrp` (HTTPRunner) | Only for API automation | Can reach `automation` without it; only `execution` needs it |
 
@@ -199,6 +209,7 @@ design/                     design files and UX notes
 | `docs/MANIFEST.md` | Writing `04-execution-manifest.json`: field spec and seven error classes |
 | `docs/BEHAVIOR-MODEL.md` | Writing `00-behavior-model.yaml`: how to pick among the five control types |
 | `docs/RUNBOOK.md` | Human runbook: where a cycle starts, where it stops, how to debug |
+| `docs/DEPENDENCIES.md` | Before installing anything: the three dependency tiers, `doctor`, offline setup |
 | `AGENTS.md` / `CLAUDE.md` | Complete rules for coding agents |
 | `flows/README.md` | Which instruction file covers which node |
 | `.agents/skills/qa-skill/SKILL.md` | Single entry point of the rule layer |

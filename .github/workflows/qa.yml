@@ -25,6 +25,9 @@ jobs:
           pip install -r scripts/requirements.txt
           npm ci --no-audit --no-fund
 
+      - name: 环境自检（阶段感知，不要求浏览器）
+        run: ./scripts/qa.sh doctor --for design --quiet
+
       - name: 文档校验（禁用词 + 引用路径 + 站内链接）
         run: bash scripts/qa.sh lint-docs
 
