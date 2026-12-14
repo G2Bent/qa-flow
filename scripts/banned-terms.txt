@@ -1,6 +1,6 @@
-# lint-docs 词表：一行一个，命中即 FAIL。
-# 用途：把不该写进公开文档的词挡在提交前——组织名、内部代号、废弃的目录/节点名。
-# 换成自己的项目时，把下面几行替换成你的禁用词即可；清空也行，路径校验仍然生效。
+# lint-docs term list: one per line, a hit means FAIL.
+# Purpose: keep words that do not belong in public documents out of the repo — organization names, internal code words, retired directory or node names.
+# When adopting this flow, replace the lines below with your own terms; an empty list is fine, path validation still runs.
 example-org
 example-org.com
 internal-tool-x

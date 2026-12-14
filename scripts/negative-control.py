@@ -1,46 +1,46 @@
 #!/usr/bin/env python3
 """
-negative-control — 第 4 层：断言的「红灯自证」台账与门禁。
+negative-control — layer 4: the red-light ledger and gate for assertions.
 
-由来（2026-08-20）：
-  前三层只能证明断言**形式上**指对了地方 ——
-    lint-spec-assertions  断言不是恒真/空的
-    G5 + fidelity S1      不是批量生产的空心壳
-    [F-MATRIX]            断言打在 field_matrix 声明的 field_path 上
-  都证明不了它**真的会红**。
+Origin (2026-08-20):
+  the first three layers only prove an assertion **formally** points at the right place —
+    lint-spec-assertions   the assertion is not tautological or empty
+    G5 + fidelity S1      it is not a mass-produced hollow shell
+    [F-MATRIX]             it asserts the field_path declared in field_matrix
+  none of them prove it **really goes red**.
 
-  本轮踩到活的一例：TC-D-002 首跑 FAIL，但**失败原因是错的**（异步 异步字段 字段，
-  与被测行为无关）。靠读 diff 才发现，不是靠机制。它当时若恰好 PASS，
-  这个断言缺陷就带着绿灯上线了。
+  A live example this round: TC-D-002 failed on its first run, but **for the wrong reason** (an async / field mismatch
+  unrelated to the behavior under test). Only reading the diff found it, not a mechanism. Had it happened to pass,
+  that assert defect would have shipped with a green light.
 
-  唯一的证明是：**让行为坏掉一次，看断言是否变红，并核对红的原因**。
+  The only proof is: **break the behavior once, see whether the assertion goes red, and check why it went red**.
 
-台账格式（每 domain 一份 tests/qa/reports/<domain>/negative-controls.json）：
+Ledger format (one per domain, tests/qa/reports/<domain>/negative-controls.json):
 
   {
     "records": [
       {
         "case_id": "TC-D-001",
-        "mutation": "move-value-to-wrong-path",      # 机器可读的变异标识
-        "mutation_desc": "把 alpha 值从 note.tagCount 挪到 title",
-        "went_red": true,                             # 变异后断言是否变红
-        "red_reason": "落错字段: 期望在 note.tagCount...",
-        "expect_reason_contains": "落错字段",         # 断言红的**原因**必须含它
+        "mutation": "move-value-to-wrong-path",      # machine-readable mutation id
+        "mutation_desc": "move the alpha value from note.tagCount to title",
+        "went_red": true,                             # did the assertion go red after the mutation
+        "red_reason": "wrong field: expected note.tagCount...",
+        "expect_reason_contains": "wrong field",         # the **reason** it went red must contain this
         "observed_at": "2026-08-20T09:00:00+08:00",
-        "produced_by": "runner.py --prove"           # 必须由 runner 产出
+        "produced_by": "runner.py --prove"           # must be produced by the runner
       }
     ]
   }
 
-合法记录的硬条件（缺一不算）：
-  - went_red == true                    变异后没变红 = 断言没有力量
-  - red_reason 非空且包含 expect_reason_contains
-                                        红了但原因不对 = 断言指错地方（TC-D-002 的形状）
-  - produced_by 非空                    人手填的复选框不算证据
+Hard conditions for a valid record (all required):
+  - went_red == true                    not red after the mutation = the assertion has no power
+  - red_reason non-empty and containing expect_reason_contains
+                                        red but for the wrong reason = the assertion points at the wrong thing (TC-D-002 shape)
+  - produced_by non-empty               a manually ticked box is not evidence
 
-用法：
+Usage:
   python3 scripts/negative-control.py check <domain> [--json]
-  python3 scripts/negative-control.py baseline           # 快照存量，只卡新增
+  python3 scripts/negative-control.py baseline           # snapshot the backlog, block only new ones
 """
 from __future__ import annotations
 
@@ -70,10 +70,10 @@ def load_ledger(domain: str) -> dict:
 
 
 def find_manifest(domain: str) -> str | None:
-    """manifest 在 tests/qa/functional/<feature>/ 下；api 子目录只作历史兜底。
+    """The manifest lives under tests/qa/functional/<feature>/; the api subdirectory is only a historical fallback.
 
-    此前这里抄了一份按 tests/qa/api/<domain>/ 找的实现 —— 现行布局里那个目录不存在，
-    于是 waive 集合永远为空，负控把「已豁免的用例」也算进「必须自证」。
+    An implementation copied here looked under tests/qa/api/<domain>/ — that directory does not exist in the current layout,
+    so the waive set was always empty and the negative control counted already-waived cases as ones that must prove themselves.
     """
     for sub in ("functional", "api"):
         root = os.path.join(REPO_ROOT, "tests", "qa", sub, domain)
@@ -94,44 +94,44 @@ def load_baseline() -> dict:
 
 
 def valid_record(r: dict) -> tuple[bool, str]:
-    """一条记录是否算有效证据。"""
+    """Whether a record counts as valid evidence."""
     if not isinstance(r, dict):
-        return False, "不是对象"
+        return False, "not an object"
     if not r.get("case_id"):
-        return False, "缺 case_id"
+        return False, "missing case_id"
     if r.get("exempt"):
-        # 显式豁免：基线判定是 OBSERVED（期望行为未定义）时，断言本就没声明期望，
-        # 负控无从构造。必须带理由 + 由 runner 产出，不能是人手勾的。
+        # Explicit waiver: when the baseline verdict is OBSERVED (expected behavior undefined) the assertion declared no expectation,
+        # so a negative control cannot be built. It needs a reason plus runner production, never a hand tick.
         if not str(r.get("exempt_reason") or "").strip():
-            return False, "exempt 记录缺 exempt_reason"
+            return False, "exempt record missing exempt_reason"
         if not str(r.get("produced_by") or "").strip():
-            return False, "exempt 记录缺 produced_by —— 豁免也必须由 runner 判定"
+            return False, "exempt record missing produced_by — even a waiver must be decided by the runner"
         return True, ""
     if not r.get("mutation"):
-        return False, "缺 mutation（变异标识）"
+        return False, "missing mutation (mutation id)"
     if r.get("went_red") is not True:
-        return False, "went_red != true —— 变异后断言没变红，说明它没有力量"
+        return False, "went_red != true — the assertion did not go red after the mutation, so it has no power"
     reason = str(r.get("red_reason") or "")
     if not reason.strip():
-        return False, "缺 red_reason —— 红了但没记原因，无法核对是否红对了地方"
+        return False, "missing red_reason — it went red but the reason was not recorded, so it cannot be checked"
     want = str(r.get("expect_reason_contains") or "").strip()
     if not want:
-        return False, "缺 expect_reason_contains —— 不声明期望的失败原因，就无法判断红对没红对"
+        return False, "missing expect_reason_contains — without declaring the expected failure reason there is no way to tell"
     if want not in reason:
-        return False, (f"红的原因与期望不符：期望含 {want!r}，实际 {reason[:80]!r} —— "
-                       f"这正是 TC-D-002 的形状（红了，但因为别的原因）")
+        return False, (f"the reason does not match the expectation: expected to contain {want!r}, got {reason[:80]!r} — "
+                       f"this is exactly the TC-D-002 shape (red, but for another reason)")
     if not str(r.get("produced_by") or "").strip():
-        return False, "缺 produced_by —— 证据必须由 runner 产出，人手填的不算"
+        return False, "missing produced_by — evidence must come from the runner, a hand-written one does not count"
     return True, ""
 
 
 def needs_from_sot(domain: str) -> dict[str, str]:
-    """需自证的用例取自**用例 md（SoT）**，不取 manifest。
+    """The cases that must prove themselves come from the **case markdown (SoT)**, not the manifest.
 
-    2026-08-20 实测：原实现从 manifest 读 needs —— 把 manifest 砍到 3 条，
-    「需自证」就从 8 变成 3，负控门禁被一行删除绕过。G5 早就避开了这个坑
-    （它从用例 md 读），负控又踩了一次。同一个坑踩两次，说明「需求侧数据的
-    唯一来源是用例 md」这条要写进门禁的共用逻辑，不能各自实现。
+    Measured on 2026-08-20: the old implementation read needs from the manifest — cutting the manifest to 3 rows shrank
+    \"needs proof\" from 8 to 3, and the negative-control gate was bypassed by deleting one line. G5 had long avoided this trap
+    (it reads the case markdown), and the negative control hit it again. Hitting the same trap twice means \"the only source for
+    requirement-side data is the case markdown\" belongs in shared gate logic, not in each implementation.
     """
     import importlib.util as u
     spec = u.spec_from_file_location("g", os.path.join(REPO_ROOT, "scripts", "qa-gates.py"))
@@ -174,15 +174,15 @@ def check(domain: str) -> dict:
 
     errors, warns = [], []
     for b in bad:
-        errors.append(f"[NEG-CTRL] 台账里有无效记录 —— {b}")
+        errors.append(f"[NEG-CTRL] the ledger holds invalid record(s) — {b}")
     if missing:
         errors.append(
-            f"[NEG-CTRL] {len(missing)}/{len(required)} 条自动化用例没有红灯自证 —— "
-            f"断言只被证明「形式上指对了地方」，没被证明「行为坏掉时会红」。"
-            f"跑 runner 的 --prove 模式产出证据，或登记豁免："
+            f"[NEG-CTRL] {len(missing)}/{len(required)} automated case(s) have no red-light proof — "
+            f"their assertions are only proven to point at the right place formally, not that they go red when behavior breaks. "
+            f"Run the runner in --prove mode to produce evidence, or register a waiver:"
             f"{', '.join(missing[:8])}{' …' if len(missing) > 8 else ''}")
     if grandfathered:
-        warns.append(f"{len(grandfathered)} 条在存量基线内，本次不阻断（修一条从 baseline 删一条）")
+        warns.append(f"{len(grandfathered)} sit inside the legacy baseline and do not block this round (fixing one removes one line)")
     return {"domain": domain, "required": len(required), "proven": len(proven),
             "missing": missing, "grandfathered": grandfathered,
             "waived": len(waived), "errors": errors, "warns": warns}
@@ -212,26 +212,26 @@ def main() -> int:
         os.makedirs(os.path.dirname(BASELINE), exist_ok=True)
         with open(BASELINE, "w", encoding="utf-8") as fh:
             json.dump({
-                "_why": ("红灯自证的存量基线。2026-08-20 开启第 4 层时，存量自动化用例"
-                         "一条都没有负控证据 —— 全部记进这里不阻断，只卡新增。"
-                         "修一条从这里删一条，只能单调减少。"),
+                "_why": ("The legacy baseline for red-light proof. When layer 4 was enabled on 2026-08-20, no existing automated case"
+                          " had negative-control evidence — all are recorded here without blocking, and only new ones are gated."
+                          " Fix one and delete its line here; the list may only shrink."),
                 "_generated": "2026-08-20",
                 "baseline": base,
             }, fh, ensure_ascii=False, indent=2)
         total = sum(len(v) for v in base.values())
-        print(f"[baseline] 记录 {total} 条（{len(base)} 个 domain）→ "
+        print(f"[baseline] recorded {total} entr(ies) ({len(base)} domain(s)) -> "
               f"{os.path.relpath(BASELINE, REPO_ROOT)}")
         return 0
 
     if not args.domain:
-        sys.exit("[ERR] check 需要 domain")
+        sys.exit("[ERR] check needs a domain")
     r = check(args.domain)
     if args.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return 1 if r["errors"] else 0
-    print(f"--- 红灯自证 --- domain={r['domain']}")
-    print(f"  需自证 {r['required']} 条 / 已自证 {r['proven']} 条"
-          f" / 豁免 {r['waived']} / 存量基线内 {len(r['grandfathered'])}")
+    print(f"--- red-light proof --- domain={r['domain']}")
+    print(f"  needs proof {r['required']} / proven {r['proven']}"
+          f" / waived {r['waived']} / inside the legacy baseline {len(r['grandfathered'])}")
     for w in r["warns"]:
         print(f"  ⚠ {w}")
     for e in r["errors"]:

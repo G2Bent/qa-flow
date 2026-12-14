@@ -219,9 +219,9 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true", help="Suppress success summary.")
     parser.add_argument(
         "--feature",
-        help="只扫该 feature 的目录（tests/integration/<feature>/）。"
-             "close-gate 用它避免跨 feature 污染：2026-08-19 实测 can-close <新feature> "
-             "会被 demo-a 的存量违规堵死，与本次需求无关。",
+        help="scan only this feature's directory (tests/integration/<feature>/). "
+             "close-gate uses it to avoid cross-feature pollution: measured on 2026-08-19, can-close <new feature> "
+             "was blocked by demo-a's legacy violations, which have nothing to do with this requirement.",
     )
     args = parser.parse_args()
 
@@ -230,7 +230,7 @@ def main() -> int:
         roots = [r / args.feature for r in roots if (r / args.feature).is_dir()]
         if not roots:
             if not args.quiet:
-                print(f"lint-httprunner-rt: feature {args.feature!r} 无 HTTPRunner 目录，跳过")
+                print(f"lint-httprunner-rt: feature {args.feature!r} has no HTTPRunner directory, skipped")
             return 0
     yaml_files: list[Path] = []
     for root in roots:
@@ -245,8 +245,8 @@ def main() -> int:
     for path in yaml_files:
         if path.name in {".env", "config.yaml"}:
             continue
-        # 自称 planned/blocked/draft/disabled 的文件是占位物，不是本轮交付的脚本。
-        # G5 早就排除它们，这条 lint 不排除 → 同一个文件在一处被忽略、在另一处阻断关单。
+        # Files that call themselves planned/blocked/draft/disabled are placeholders, not this round's delivery.
+        # G5 already excluded them; this lint did not -> the same file was ignored in one place and blocked the close in another.
         if PLACEHOLDER_FILE.search(path.name):
             continue
         files_scanned += 1

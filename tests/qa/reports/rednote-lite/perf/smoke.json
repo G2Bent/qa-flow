@@ -2,16 +2,16 @@
   "scenario": "smoke",
   "type": "smoke",
   "script": "tests/performance/load/rednote-lite.js",
-  "started_at": "2026-12-14T05:02:29.284Z",
-  "duration_s": 11,
+  "started_at": "2026-12-14T06:57:00.245Z",
+  "duration_s": 12,
   "vus": 5,
   "environment": "local",
   "metrics": {
-    "p50_ms": 1,
+    "p50_ms": 2,
     "p95_ms": 4,
-    "p99_ms": 9,
+    "p99_ms": 5,
     "error_rate": 0,
-    "rps": 4.6
+    "rps": 5.3
   },
   "thresholds": {
     "p95_ms": 300,

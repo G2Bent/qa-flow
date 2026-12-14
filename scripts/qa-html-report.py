@@ -1307,6 +1307,10 @@ def render_overview(preamble_md: str, env_md: str) -> str:
 
 def build_html(feature: str, date: str, result_md: str,
                shots: list[tuple[str, Path]]) -> str:
+    # Fingerprint the text exactly as it sits on disk: normalization below rewrites headings,
+    # and hashing the rewritten text makes the hash disagree with the close gate's recomputation
+    # over the raw file (which is the contract).
+    raw_md = result_md
     result_md = normalize_headings(result_md)
     preamble, sections = parse_sections(result_md)
     title = f"{feature} — {date} 测试报告"
@@ -1436,7 +1440,7 @@ def build_html(feature: str, date: str, result_md: str,
     parts.append("<!DOCTYPE html>")
     parts.append('<html lang="zh-CN"><head><meta charset="UTF-8">')
     parts.append('<meta name="viewport" content="width=device-width, initial-scale=1.0">')
-    parts.append(f'<meta name="qa-source-sha256" content="{source_fingerprint(result_md)}">')
+    parts.append(f'<meta name="qa-source-sha256" content="{source_fingerprint(raw_md)}">')
     parts.append(f"<title>{html.escape(title)}</title>")
     parts.append(f"<style>{CSS}</style></head><body>")
 

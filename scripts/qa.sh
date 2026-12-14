@@ -569,7 +569,8 @@ def contains_any(path: Path, patterns: list[str]) -> bool:
     text = read_text(path)
     if text is None:
         return False
-    return any(pattern in text for pattern in patterns)
+    low = text.lower()
+    return any(pattern.lower() in low for pattern in patterns)
 
 
 def absolute_paths(values: list[str]) -> list[Path]:
@@ -1375,7 +1376,7 @@ PATH_ROOTS = (
     "tests/", "scripts/", "docs/", "product/", "assets/", "examples/",
     "flows/", ".agents/", "design/", "knowledge/", "examples/",
 )
-ZERO_FINDINGS_RE = re.compile(r"(零发现|0\s*条?(?:发现|问题)|无发现|未发现问题|no\s+findings)", re.I)
+ZERO_FINDINGS_RE = re.compile(r"(零发现|0\s*条?(?:发现|问题)|无发现|未发现问题|no\s+findings|zero\s+findings?)", re.I)
 SEVERITY_RE = re.compile(r"\b(P0|P1|P2|Blocker)\b")
 
 _FEATURE_CORPUS_CACHE: dict[str, str] = {}
@@ -1890,7 +1891,7 @@ def validate_execution_report(artifacts: list[Path]) -> list[str]:
 
 
 RELEASE_CHECK_TITLES = ["人工发布检查", "发布前人工检查", "人工检查项", "Manual release checklist"]
-RELEASE_CONCLUSION_RE = re.compile(r"通过|不通过|已确认|不适用|Pass|Fail|N/?A", re.I)
+RELEASE_CONCLUSION_RE = re.compile(r"通过|不通过|已确认|不适用|Pass|Fail|Confirmed|Verified|Done|Ready|N/?A", re.I)
 
 
 def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:

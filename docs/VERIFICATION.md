@@ -76,7 +76,7 @@ PATH=/tmp/gobin:$PATH PERF_BASE_URL=http://localhost:4000 \
   scripts/perf-run.sh rednote-lite smoke
 ```
 
-Result: `verdict=pass`, p95 4 ms, error rate 0, ~4.6 rps over 10 s at 5 VUs. Written to
+Result: `verdict=pass`, p95 4 ms, error rate 0, 5.3 rps over 10 s at 5 VUs. Written to
 `tests/qa/reports/rednote-lite/perf/smoke.json` and consumed by close gate G14.
 
 ## 5. Close gate
@@ -96,6 +96,17 @@ assertion-strength lint reporting 0 new errors against its baseline.
 | Login step timed out on `input[name="username"]` | The demo site exposes `data-testid` login fields, and `qa.env.example` pointed at a generic form | `qa.env.example` values are generic on purpose; set your own selectors — see the note below |
 | `pytest tests/integration/api` failed at import: `No module named 'requests'` | The example API suite needs `requests` and `pytest`, which `scripts/requirements.txt` did not pin | `pytest` and `requests` are now pinned in `scripts/requirements.txt` with a comment naming their only consumer |
 
+### 6.1 Defects the English build surfaced, fixed in the same pass
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `python3 scripts/qa-flow-selftest.py` reported expectations that never appeared in the output | The self-test expected Chinese prose from gates that now speak English | The expectations were re-pointed at the English messages; behavior was unchanged |
+| The placeholder-section gate stopped firing on English documents | Guarded section titles were matched case-sensitively, so `## Risks` never matched `risks` | Match is case-insensitive through one shared regex |
+| The enum-versus-control reconciliation never ran | Its table-header pattern was written as an empty alternation, so it matched any line and collected nothing | The pattern now requires a real cell (`| Enum |`, `| Value domain |`), and English headers are accepted |
+| `QA_FLOW` refused a compliant case table with "missing priority fields" | The pattern check was case-sensitive (`priority` vs `Priority`) | `contains_any` compares case-insensitively |
+| The close gate rejected a freshly generated HTML report with a sha mismatch | The generator hashed the markdown *after* rewriting its headings, so the hash never matched the raw file | The fingerprint is taken from the file as written on disk, before normalization |
+| A `release` run rejected `Confirmed` as a checklist conclusion | The conclusion vocabulary held only pass/fail/N-A | `Confirmed` / `Verified` / `Done` / `Ready` are accepted |
+
 Two operational notes worth keeping:
 
 - If the saved login state is stale, delete `.auth-state.json` and run again; every stage reads it from
@@ -113,23 +124,7 @@ engine reads them, so mixed-language artifacts still parse.
 Still Chinese today, and deliberately so:
 
 - `README.zh-CN.md`, kept as the Chinese mirror of the README
-- the engine-internal messages in `scripts/qa.sh`, `scripts/qa-gates.py`, `scripts/qa-flow-selftest.py` and the
-  report generators — the machine-readable codes (`[CLOSE-GATE-n]`, `[PERF-*]`, `[F-MATRIX]`) are
-  language-neutral, the prose around them is not yet translated
 - the example artifacts (`tests/qa/functional/rednote-lite/02-functional-cases.md`, `result.md`, the Playwright
   spec titles), which describe a Chinese-language demo product and are outputs of the flow rather than part of it
-
-## 8. Reproducing this run
-
-```bash
-python3 scripts/qa-doctor.py
-python3 scripts/qa-flow-selftest.py
-bash scripts/qa.sh lint-docs
-python3 scripts/gen-cases-report.py --check rednote-lite
-python3 scripts/derive-obligations.py rednote-lite
-cd examples/rednote-lite && npm run dev            # API :4000, frontend :5173
-cd tests/e2e && npx playwright test specs/rednote-lite --workers=1
-.venv/bin/python -m pytest tests/integration/api -q
-PATH=<k6>:$PATH PERF_BASE_URL=http://localhost:4000 scripts/perf-run.sh rednote-lite smoke
-./scripts/qa.sh can-close rednote-lite
-```
+- the compatibility tables inside the engine (`SECTION_ALIASES`, `FIELD_ALIASES`, the verdict and placeholder
+  vocabularies), which still accept Chinese headings and values from older artifacts

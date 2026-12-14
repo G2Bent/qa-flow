@@ -7,18 +7,18 @@
  * *executable assertions*. It mechanizes the "green ≠ covered" + "single source
  * of truth" + "navigate by a unique key" gates that this repo kept failing on:
  *
- *   S1 空心桩 (error)  — a test whose ONLY assertion is `expect(body).toBeVisible()`
+ *   S1 hollow stub (error) — a test whose ONLY assertion is `expect(body).toBeVisible()`
  *                        / "Verify page rendered". Passes green but asserts no AC.
- *   S2 模糊键导航 (warn)— navigating by `a[href*="/os/orders/"] ….first()` or
+ *   S2 fuzzy-key navigation (warn) — navigating by `a[href*="/os/orders/"] ….first()` or
  *                        `getByRole('link',{name:/#<orderNumber>/}).first()`.
  *                        Order numbers are NOT unique across stores → lands on the
  *                        wrong store's order. Use `a[href*="/os/orders/${seed.id}"]`.
- *   S3 写死实例值 (warn)— a catalog instance value hardcoded as a literal in the
+ *   S3 hardcoded instance value (warn) — a catalog instance value hardcoded as a literal in the
  *                        spec instead of referenced via seed.<field>. (Single source.)
  *   S4 inline skip (warn)— `test.skip(true, '…')` inside a test body. Legit (FE_NI /
  *                        data_insufficient) but MUST be surfaced — a naive
  *                        "N passed" hides these. Report the reason.
- *   Y1 yaml 写死期望 (warn)— HTTPRunner `expect:` value that duplicates a catalog
+ *   Y1 hardcoded yaml expectation (warn) — an HTTPRunner `expect:` value that duplicates a catalog
  *                        instance value → a 3rd copy of the truth that drifts.
  *                        Reference a seed var / generate from field_matrix instead.
  *
@@ -41,14 +41,14 @@ interface Finding {
   msg: string
 }
 
-// S3 / Y1 — catalog 实例值：必须通过 seedKey 引用，不能写死。
-// 从 tests/qa/test-data/seeds/catalog.json 递归收集所有「实例值」字符串；
-// 枚举 / 状态 / 代码类字段排除（它们在 PRD 过滤器与预期结果里本就该直接出现）。
+// S3 / Y1 — catalog instance values: reference them through seedKey, never hardcode.
+// Recursively collect every instance-value string from tests/qa/test-data/seeds/catalog.json;
+// enum / state / code fields are excluded (they belong in the PRD filter and expected result anyway).
 function loadCatalogInstanceValues(): Array<{ value: string; seedKey: string; field: string }> {
   const out: Array<{ value: string; seedKey: string; field: string }> = []
   const seen = new Set<string>()
   const ENUM_KEY = /^(seedKey|envs|notes|status|.*Status|code|.*Code|type|locale|lang|currency|slug|reason|.*Reason|quantity|.*Quantity)$/
-  // 全大写枚举字面量（COMMENT_EMPTY / TOO_MANY_TAGS）不是实例值
+  // upper-case enum literals (COMMENT_EMPTY / TOO_MANY_TAGS) are not instance values
   const ENUM_VALUE = /^[A-Z][A-Z0-9_]{2,}$/
   const push = (value: unknown, seedKey: string, field: string) => {
     if (typeof value === 'number') value = String(value)
@@ -79,7 +79,7 @@ function loadCatalogInstanceValues(): Array<{ value: string; seedKey: string; fi
     const seeds = Array.isArray(raw?.seeds) ? raw.seeds : []
     for (const s of seeds) if (s?.seedKey) walk(s, s.seedKey)
   } catch {
-    /* catalog 读不到 → 该规则禁用 */
+    /* catalog not readable -> this rule is off */
   }
   return out
 }
@@ -150,14 +150,14 @@ function lintSpecFile(file: string): Finding[] {
     if (inlineSkip) {
       found.push({
         file, line: startLine, rule: 'S4', level: 'warn', caseId,
-        msg: `inline test.skip(true) — 不会执行：${inlineSkipM?.[1] ?? '(无 reason，应补)'}（报告须显式计入 skip，不可算作 pass）`,
+        msg: `inline test.skip(true) — it will not run: ${inlineSkipM?.[1] ?? '(no reason, add one)'} (the report must count skips explicitly, never as pass)`,
       })
     }
     // S1 — hollow stub (only count a test that actually runs)
     if (onlyBody && !staticSkip && !inlineSkip && !isMock && !ignoreRe('S1').test(block)) {
       found.push({
         file, line: startLine, rule: 'S1', level: 'error', caseId,
-        msg: `空心桩 "${title.slice(0, 40)}" — 唯一断言是 body 可见/页面渲染，未断言任何 Layer 3 AC（跑绿=无效覆盖）`,
+        msg: `hollow stub "${title.slice(0, 40)}" — its only assertion is body visibility / page render, no Layer 3 AC asserted (green means nothing)`,
       })
     }
     // S2 — navigation by ambiguous key (within this test)
@@ -165,12 +165,12 @@ function lintSpecFile(file: string): Finding[] {
       if (/href\*=\s*[`'"]\/os\/orders\/[`'"]/.test(block) && /\.first\(\)/.test(block)) {
         found.push({
           file, line: startLine, rule: 'S2', level: 'warn', caseId,
-          msg: `按非唯一键导航：a[href*="/os/orders/"] … .first()。订单号跨店不唯一会点到别店单——改用 a[href*="/os/orders/\${seed.id}"]`,
+          msg: `navigation by a non-unique key: a[href*="/os/orders/"] … .first(). Order numbers are not unique across shops, so this can click another shop's order — use a[href*="/os/orders/\${seed.id}"]`,
         })
       } else if (/getByRole\(\s*['"]link['"][\s\S]{0,80}orderNumber[\s\S]{0,40}\.first\(\)/.test(block)) {
         found.push({
           file, line: startLine, rule: 'S2', level: 'warn', caseId,
-          msg: `按订单号链接 + .first() 导航——跨店同号风险，改用 seed.id 定位`,
+          msg: `navigation by order-number link + .first() — same-number-across-shops risk; locate with seed.id`,
         })
       }
     }
@@ -186,7 +186,7 @@ function lintSpecFile(file: string): Finding[] {
       if (line.includes(`'${iv.value}'`) || line.includes(`"${iv.value}"`) || line.includes(`\`${iv.value}\``)) {
         found.push({
           file, line: idx + 1, rule: 'S3', level: 'warn', caseId: null,
-          msg: `写死实例值 "${iv.value}"（= catalog seed \`${iv.seedKey}\`.${iv.field}）——应引用 seed.${iv.field}，避免与 catalog 各存一份`,
+          msg: `hardcoded instance value "${iv.value}" (= catalog seed \`${iv.seedKey}\`.${iv.field}) — reference seed.${iv.field} instead of keeping a second copy`,
         })
       }
     }
@@ -205,7 +205,7 @@ function lintYamlFile(file: string): Finding[] {
       if (line.includes(`'${iv.value}'`) || line.includes(`"${iv.value}"`) || line.includes(`: ${iv.value}`)) {
         found.push({
           file, line: idx + 1, rule: 'Y1', level: 'warn', caseId: null,
-          msg: `yaml 写死期望 "${iv.value}"（= catalog seed \`${iv.seedKey}\`.${iv.field}）——这是真值的第 3 份拷贝，会与 catalog/live 漂移；应从 field_matrix/seed 生成`,
+          msg: `hardcoded yaml expectation "${iv.value}" (= catalog seed \`${iv.seedKey}\`.${iv.field}) — that is a third copy of the truth and will drift from catalog/live; generate it from field_matrix/seed`,
         })
         break // one finding per line is enough
       }
@@ -226,7 +226,7 @@ function main() {
   } else {
     const byRule = (r: string) => findings.filter((f) => f.rule === r).length
     console.log(`--- lint-spec-fidelity --- ${files.length} file(s), ${errors.length} error(s) + ${warns.length} warn(s)`)
-    console.log(`    S1 空心桩=${byRule('S1')}  S2 模糊键导航=${byRule('S2')}  S3 spec写死值=${byRule('S3')}  S4 inline-skip=${byRule('S4')}  Y1 yaml写死值=${byRule('Y1')}`)
+    console.log(`    S1 hollow stub=${byRule('S1')}  S2 fuzzy-key navigation=${byRule('S2')}  S3 spec hardcoded value=${byRule('S3')}  S4 inline-skip=${byRule('S4')}  Y1 yaml hardcoded value=${byRule('Y1')}`)
     for (const f of findings) {
       console.log(`  [${f.rule}] ${f.level} ${f.file}:${f.line} ${f.caseId ? `(${f.caseId}) ` : ''}:: ${f.msg}`)
     }

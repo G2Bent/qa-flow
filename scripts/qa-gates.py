@@ -327,7 +327,7 @@ def g1_g2_for_paths(paths: list[str]) -> dict:
             for i in CLAUSE.findall(line):
                 declared.setdefault(norm_clause(i), shown)
         for title, body, lvl, next_lvl in sections_of(text):
-            if not any(k in title for k in GUARDED_SECTIONS):
+            if not GUARDED_SECTION_MATCH.search(title):
                 continue
             checked += 1
             kind = classify_body(body, lvl, next_lvl)
@@ -352,11 +352,16 @@ def g2(domain: str) -> dict:
     metas = [os.path.relpath(p, REPO_ROOT) for p in walk_md(root)
              if os.path.basename(p).startswith("00-")]
     targets = metas + linked_md(metas)
+    # The gap-analysis document is the requirement's entry point and carries the risk / open-item sections;
+    # it is not a 00-* meta file, so it has to be added explicitly or those placeholders go unchecked.
+    gap_doc = os.path.join(root, "01-gap-analysis.md")
+    if os.path.exists(gap_doc):
+        targets.append(os.path.relpath(gap_doc, REPO_ROOT))
     for rel in sorted(set(targets)):
         path = os.path.join(REPO_ROOT, rel)
         text = open(path, encoding="utf-8", errors="ignore").read()
         for title, body, lvl, next_lvl in sections_of(text):
-            if not any(k in title for k in GUARDED_SECTIONS):
+            if not GUARDED_SECTION_MATCH.search(title):
                 continue
             checked += 1
             kind = classify_body(body, lvl, next_lvl)
@@ -386,7 +391,7 @@ _CN_VERDICT = r"通过|失败|阻塞|跳过|未执行"
 # Heading titles that count as an explicit verdict-change history table
 VERDICT_HISTORY_HEADS = ("判定变更史", "verdict change history")
 VERDICT = re.compile(
-    r"\b(PASS|FAIL|BLOCKED|SKIP|OBSERVED|N/?A)\b"              # English verdicts: a word boundary is enough
+    r"\b(PASS|FAIL|BLOCKED|SKIP|OBSERVED|NOT RUN|N/?A)\b"              # English verdicts: a word boundary is enough
     # OBSERVED = executed and the behavior recorded, but the requirement defines no expected behavior. The harness
     # emits it; without it in the vocabulary such cases read as unjudged, pushing people to write PASS over a gap.
     rf"|\*\*\s*(?:{_CN_VERDICT})\s*\*\*"                     # **通过**
@@ -399,7 +404,8 @@ EVIDENCE = re.compile(r"\[[^\]]+\]\([^)]+\)|\.(?:png|jpg|jpeg|html|json|jsonl|lo
 # a "total cases" style claim. It **must contain the word for cases** — a bare "N in total" also catches
 # "created 20 in total" (6 false positives in one run).
 TOTAL_CLAIM = re.compile(r"用例(?:总数|数|共)\D{0,6}(\d{1,5})|共\D{0,4}(\d{1,5})\s*条用例"
-                        r"|(\d{1,5})\s+(?:test |functional )?cases?\s+(?:in total|overall)", re.I)
+                        r"|(\d{1,5})\s+(?:test |functional )?cases?\s+(?:in total|overall)"
+                        r"|case\s+total\s*[:：]?\s*(\d{1,5})", re.I)
 
 
 def report_files(domain: str) -> list[str]:
@@ -557,7 +563,7 @@ def g4(domain: str, reports: list[str] | None = None) -> dict:  # noqa: C901
         except OSError:
             continue
         for m in TOTAL_CLAIM.finditer(text):
-            n = int(m.group(1) or m.group(2))
+            n = int(next(g for g in m.groups() if g))
             if n < 5 or n > 5000:      # too small or too large is unlikely a case total; skip to avoid false positives
                 continue
             checked += 1

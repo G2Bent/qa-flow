@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 """
-baseline — 行为快照 + 差分门禁（零枚举回归检测）。
+baseline — behavior snapshot plus diff gate (zero-enumeration regression detection).
 
-为什么要它（2026-08-19 复盘结论）：
-  漏测 = 用例集合 ⊂ 应测集合。而「应测集合」不可枚举 —— 靠不断补用例类型永远差一个
-  没想到的形状。唯一对**未知形状**也有效的机制是差分：
-      不声明「应该怎样」，只声明「需求没说要变的，就必须不变」。
-  这不需要任何人列举用例。
+Why it exists (conclusion from the 2026-08-19 review):
+  missed coverage = the case set is a subset of the set that should be tested. That set cannot be enumerated — adding
+  more case types always misses one shape nobody thought of. The only mechanism that also works on **unknown shapes** is a diff:
+      do not declare \"how it should be\", only declare \"what the requirement did not ask to change must not change\".
+  Nobody has to enumerate cases for that.
 
-  实证：demo-b 那个线上 bug（Specific→All 切换后其他 status 不推）——
-  配置读模型完全干净，任何"改完回读配置"的检查都判 PASS；但**行为快照**会立刻暴露。
-  TC-WEM-001 早就写了「迁移前后逐 endpoint 推送结果完全一致」，从没真跑过，
-  因为缺的就是这个工具。
+  Evidence: the demo-b production bug (after a Specific->All switch, other statuses stopped being pushed) —
+  the config read model was perfectly clean, and any \"change then read the config back\" check would say PASS; a **behavior snapshot** exposes it at once.
+  TC-WEM-001 already said \"push results per endpoint are identical before and after the migration\" and had never really run,
+  because this tool was the missing piece.
 
-用法：
-  # 开发前抓基线
+Usage:
+  # capture the baseline before development
   python3 scripts/baseline.py capture <feature> --label before
-  # 开发后再抓，并与基线 diff（非白名单差异 → exit 1）
+  # capture again after development and diff against the baseline (a difference outside the allowlist -> exit 1)
   python3 scripts/baseline.py capture <feature> --label after
   python3 scripts/baseline.py diff <feature> --from before --to after
 
-  # 只跑只读 probe（默认）；带上 --include-mutating 才跑会造数的 probe
+  # read-only probes only (default); add --include-mutating to also run probes that create data
   python3 scripts/baseline.py capture <feature> --label before --include-mutating
 
-probe 声明：tests/qa/functional/<feature>/00-baseline-probes.yaml
-预期变更白名单：同文件的 expected_changes（或 --expect 传入 probe_id / 路径前缀）
+Probe declaration: tests/qa/functional/<feature>/00-baseline-probes.yaml
+Expected-change allowlist: expected_changes in the same file (or probe_id / path prefixes via --expect)
 """
 from __future__ import annotations
 
@@ -39,8 +39,8 @@ import yaml
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
-# 默认洗掉的易变值 —— 否则每次快照都不同，diff 全是噪音。
-# 只洗「形态固定但值每次不同」的东西，不洗业务值。
+# Volatile values scrubbed by default — otherwise every snapshot differs and the diff is pure noise.
+# Only scrub things whose shape is fixed but whose value changes every run; business values are left alone.
 DEFAULT_SCRUB = [
     (r"\b[0-9a-f]{32}\b", "<ID32>"),
     (r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "<UUID>"),
@@ -53,10 +53,10 @@ SENSITIVE_VAR_RE = re.compile(r"(token|secret|password|passwd|api[_-]?key|sessio
 
 
 def redact_vars(variables: dict[str, str]) -> dict[str, str]:
-    """快照会入库，变量里的令牌/密码一律不落盘。
+    """Snapshots get committed, so tokens and passwords inside variables never reach the disk.
 
-    名字命中敏感词的直接替换成 <REDACTED>，其余值仍过一遍默认脱敏正则 ——
-    有人把令牌塞进 base_url 里也能兜住。
+    A name that hits a sensitive word is replaced wholesale with <REDACTED>, and every other value still passes the default scrub regex —
+    that also covers someone stuffing a token into base_url.
     """
     out: dict[str, str] = {}
     for key, value in variables.items():
@@ -71,17 +71,17 @@ def redact_vars(variables: dict[str, str]) -> dict[str, str]:
 
 
 def sh(cmd: str, timeout: int = 600) -> str:
-    """login+interactive zsh：拿得到 API_TOKEN 等本地 env；部分 CLI 输出走 stderr。"""
+    """login + interactive zsh: picks up local env such as API_TOKEN; some CLIs print to stderr."""
     p = subprocess.run(["zsh", "-lic", cmd], capture_output=True, text=True, timeout=timeout)
     return p.stdout if p.stdout.strip() else p.stderr
 
 
 # ---------------------------------------------------------------------------
-# 规范化：让两次快照可比
+# Normalization: make two snapshots comparable
 # ---------------------------------------------------------------------------
 
 def jpath(obj, path: str):
-    """极简 jq 路径：.a.b[0].c —— 够用，不引依赖。"""
+    """A minimal jq path: .a.b[0].c — good enough, no dependency."""
     cur = obj
     for part in re.findall(r"[^.\[\]]+|\[\d+\]", path.strip().lstrip(".")):
         if cur is None:
@@ -107,12 +107,12 @@ def scrub(value, patterns):
 
 
 def canon(value, keep=None, sort_by=None):
-    """规范化：挑字段 / 稳定排序 / 递归排序标量列表 —— 消除顺序与无关字段噪音。
+    """Normalize: project fields, sort stably, sort scalar lists recursively — removes ordering and irrelevant-field noise.
 
-    关键：声明了 sort_by 的对象列表会转成**以该字段值为 key 的映射**，而不是数组。
-    否则一旦新增/删除一个元素，后面所有数组下标平移，diff 会炸出一堆假差异；
-    转成映射后，新增只多一个 key，其余元素的路径不变，且路径自带业务标识
-    （`demo-b-config-shape.2024-07.xxx` 而不是 `[3].xxx`）。
+    Key detail: an object list with sort_by becomes a **map keyed by that field's value** instead of an array.
+    Otherwise adding or removing one element shifts every later array index and the diff explodes into fake differences;
+    as a map, an addition only adds a key, every other element keeps its path, and the path carries the business identity
+    (`demo-b-config-shape.2024-07.xxx` instead of `[3].xxx`).
     """
     if isinstance(value, list):
         items = [canon(v, keep) for v in value]
@@ -121,7 +121,7 @@ def canon(value, keep=None, sort_by=None):
             for i, it in enumerate(items):
                 k = it.get(sort_by)
                 k = json.dumps(k, sort_keys=True, default=str) if isinstance(k, (dict, list)) else str(k)
-                if k in keyed:               # key 撞了就退化成带序号，避免静默丢数据
+                if k in keyed:               # a key collision degrades to an index suffix instead of silently losing data
                     k = f"{k}#{i}"
                 keyed[k] = it
             return dict(sorted(keyed.items()))
@@ -135,11 +135,11 @@ def canon(value, keep=None, sort_by=None):
 
 
 def json_payload(raw: str):
-    """从命令输出里取出 JSON 载荷，容忍 shell 启动横幅/告警混在输出里。
+    """Extract the JSON payload from command output, tolerating shell banners and warnings mixed in.
 
-    login shell（zsh）的 oh-my-zsh 主题缺失、conda/direnv 提示等都会混进输出，
-    整段 json.loads 直接失败 —— 于是 probe 退化成「按行文本」、extract 拿到 None，
-    两张快照永远相等，差分门禁静默失效。
+    A login shell (zsh) with a missing oh-my-zsh theme, conda or direnv notices and so on all leak into the output,
+    so json.loads on the whole blob fails — the probe then degrades to line text, extract gets None,
+    the two snapshots are always equal, and the diff gate fails silently.
     """
     try:
         return json.loads(raw), True
@@ -150,7 +150,7 @@ def json_payload(raw: str):
             return json.loads(line), True
         except Exception:
             continue
-    # pretty-print 的多行 JSON：从最后一个 '{' / '[' 起截断
+    # pretty-printed multi-line JSON: cut from the last '{' or '['
     for idx in range(len(raw) - 1, -1, -1):
         if raw[idx] in "{[":
             try:
@@ -167,7 +167,7 @@ def run_probe(pr: dict, variables: dict, patterns) -> dict:
     raw = sh(cmd, timeout=int(pr.get("timeout", 600)))
 
     data = None
-    # 支持 runner 的 {status_code, body:"<json>"} 信封
+    # accept a runner envelope of {status_code, body: "<json>"}
     parsed, ok = json_payload(raw)
     try:
         if not ok:
@@ -179,7 +179,7 @@ def run_probe(pr: dict, variables: dict, patterns) -> dict:
                 pass
         data = parsed
     except Exception:
-        # 非 JSON：退化成按行文本快照（仍可 diff）
+        # not JSON: degrade to a line-text snapshot (still diffable)
         data = [l.rstrip() for l in raw.strip().split("\n") if l.strip()]
 
     if pr.get("extract"):
@@ -194,7 +194,7 @@ def run_probe(pr: dict, variables: dict, patterns) -> dict:
 # ---------------------------------------------------------------------------
 
 def flatten(value, prefix=""):
-    """摊平成 path -> scalar，便于精确定位差异位置。"""
+    """Flatten into path -> scalar so a difference can be located precisely."""
     out = {}
     if isinstance(value, dict):
         for k, v in value.items():
@@ -208,7 +208,7 @@ def flatten(value, prefix=""):
 
 
 def diff_snapshots(a: dict, b: dict, expected: list[str]):
-    """返回 (unexpected, expected_hits)；每项 = (path, before, after)。"""
+    """Return (unexpected, expected_hits); each item is (path, before, after)."""
     pa = {p["id"]: p for p in a["probes"]}
     pb = {p["id"]: p for p in b["probes"]}
     unexpected, expected_hits = [], []
@@ -222,14 +222,14 @@ def diff_snapshots(a: dict, b: dict, expected: list[str]):
 
     for pid in sorted(set(pa) | set(pb)):
         if pid not in pa:
-            classify(f"{pid}", "<probe 不存在>", "<新增 probe>")
+            classify(f"{pid}", "<probe missing>", "<new probe>")
             continue
         if pid not in pb:
-            classify(f"{pid}", "<probe 存在>", "<probe 消失>")
+            classify(f"{pid}", "<probe present>", "<probe gone>")
             continue
         fa, fb = flatten(pa[pid]["value"]), flatten(pb[pid]["value"])
         for key in sorted(set(fa) | set(fb)):
-            va, vb = fa.get(key, "<缺失>"), fb.get(key, "<缺失>")
+            va, vb = fa.get(key, "<missing>"), fb.get(key, "<missing>")
             if va != vb:
                 classify(f"{pid}.{key}" if key else pid, va, vb)
     return unexpected, expected_hits
@@ -247,8 +247,8 @@ def snap_path(feature, label): return os.path.join(snap_dir(feature), f"{label}.
 def load_spec(feature):
     p = spec_path(feature)
     if not os.path.exists(p):
-        sys.exit(f"[ERR] 缺 probe 声明：{os.path.relpath(p, REPO_ROOT)}\n"
-                 f"      行为快照需要声明「抓什么」；见 tests/qa/_BASELINE-GUIDE.md")
+        sys.exit(f"[ERR] missing the probe declaration: {os.path.relpath(p, REPO_ROOT)}\n"
+                 f"      a behavior snapshot needs to declare what to capture; see tests/qa/_BASELINE-GUIDE.md")
     return yaml.safe_load(open(p, encoding="utf-8"))
 
 
@@ -270,14 +270,14 @@ def cmd_capture(args):
         print(f"  [probe] {pr['id']} …", flush=True)
         results.append(run_probe(pr, variables, patterns))
     if skipped:
-        print(f"  [skip] 会造数的 probe（加 --include-mutating 才跑）: {', '.join(skipped)}")
+        print(f"  [skip] probes that create data (run them with --include-mutating): {', '.join(skipped)}")
 
     os.makedirs(snap_dir(args.feature), exist_ok=True)
     out = {"feature": args.feature, "label": args.label, "vars": redact_vars(variables),
            "skipped_mutating": skipped, "probes": results}
     with open(snap_path(args.feature, args.label), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=2, sort_keys=True, default=str)
-    print(f"  已存: {os.path.relpath(snap_path(args.feature, args.label), REPO_ROOT)}")
+    print(f"  saved: {os.path.relpath(snap_path(args.feature, args.label), REPO_ROOT)}")
     return 0
 
 
@@ -285,7 +285,7 @@ def cmd_diff(args):
     spec = load_spec(args.feature)
     for label in (args.from_label, args.to_label):
         if not os.path.exists(snap_path(args.feature, label)):
-            sys.exit(f"[ERR] 缺快照 `{label}`：先跑 capture --label {label}")
+            sys.exit(f"[ERR] missing the `{label}` snapshot: run capture --label {label} first")
     a = json.load(open(snap_path(args.feature, args.from_label), encoding="utf-8"))
     b = json.load(open(snap_path(args.feature, args.to_label), encoding="utf-8"))
 
@@ -293,57 +293,57 @@ def cmd_diff(args):
     unexpected, hits = diff_snapshots(a, b, expected)
 
     print(f"--- baseline diff --- {args.feature}: {args.from_label} → {args.to_label}")
-    print(f"  预期变更白名单 {len(expected)} 条；命中 {len(hits)} 处；**非预期差异 {len(unexpected)} 处**")
+    print(f"  expected-change allowlist {len(expected)} entr(ies); {len(hits)} hit(s); **unexpected differences {len(unexpected)}**")
     if hits:
-        print("\n  ✅ 预期内变更（白名单命中）：")
+        print("\n  expected changes (allowlist hits):")
         for path, x, y in hits[:20]:
             print(f"    {path}\n        {x!r} → {y!r}")
     if unexpected:
-        print("\n  ❌ 非预期行为变更（需求没说要变，但变了）：")
+        print("\n  unexpected behavior changes (the requirement did not ask for them, but they happened):")
         for path, x, y in unexpected[:40]:
             print(f"    {path}\n        {x!r} → {y!r}")
         if len(unexpected) > 40:
-            print(f"    …另有 {len(unexpected)-40} 处")
+            print(f"    … {len(unexpected)-40} more")
     else:
-        print("\n  ✅ 无非预期差异")
+        print("\n  no unexpected difference")
 
     if args.out:
         out = os.path.join(REPO_ROOT, args.out)
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        lines = [f"# 行为差分报告 — {args.feature}", "",
-                 f"> `{args.from_label}` → `{args.to_label}`　｜　非预期差异 **{len(unexpected)}** 处｜预期内 {len(hits)} 处", ""]
-        lines += ["## 非预期行为变更（需求没说要变）", ""]
+        lines = [f"# Behavior diff report — {args.feature}", "",
+                 f"> `{args.from_label}` -> `{args.to_label}` | unexpected differences **{len(unexpected)}** | expected {len(hits)}", ""]
+        lines += ["## Unexpected behavior changes (not requested)", ""]
         if unexpected:
-            lines += ["| 位置 | 变更前 | 变更后 |", "|---|---|---|"]
+            lines += ["| Path | Before | After |", "|---|---|---|"]
             lines += [f"| `{p}` | `{x}` | `{y}` |" for p, x, y in unexpected]
         else:
-            lines.append("无 ✅")
-        lines += ["", "## 预期内变更（白名单）", ""]
-        lines += (["| 位置 | 变更前 | 变更后 |", "|---|---|---|"] +
-                  [f"| `{p}` | `{x}` | `{y}` |" for p, x, y in hits]) if hits else ["无"]
+            lines.append("none")
+        lines += ["", "## Expected changes (allowlist)", ""]
+        lines += (["| Path | Before | After |", "|---|---|---|"] +
+                  [f"| `{p}` | `{x}` | `{y}` |" for p, x, y in hits]) if hits else ["none"]
         open(out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
-        print(f"\n  报告: {os.path.relpath(out, REPO_ROOT)}")
+        print(f"\n  report: {os.path.relpath(out, REPO_ROOT)}")
 
     return 1 if unexpected else 0
 
 
 def main():
-    ap = argparse.ArgumentParser(description="行为快照 + 差分门禁")
+    ap = argparse.ArgumentParser(description="behavior snapshot plus diff gate")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    c = sub.add_parser("capture", help="抓行为快照")
+    c = sub.add_parser("capture", help="capture a behavior snapshot")
     c.add_argument("feature")
-    c.add_argument("--label", required=True, help="快照标签，如 before / after")
-    c.add_argument("--var", action="append", help="覆盖 probe 变量，k=v")
-    c.add_argument("--include-mutating", action="store_true", help="同时跑会造数的 probe")
+    c.add_argument("--label", required=True, help="snapshot label, e.g. before / after")
+    c.add_argument("--var", action="append", help="override probe variables, k=v")
+    c.add_argument("--include-mutating", action="store_true", help="also run probes that create data")
     c.set_defaults(func=cmd_capture)
 
-    d = sub.add_parser("diff", help="对比两份快照")
+    d = sub.add_parser("diff", help="compare two snapshots")
     d.add_argument("feature")
     d.add_argument("--from", dest="from_label", default="before")
     d.add_argument("--to", dest="to_label", default="after")
-    d.add_argument("--expect", action="append", help="额外的预期变更路径前缀")
-    d.add_argument("--out", help="写出 markdown 差分报告")
+    d.add_argument("--expect", action="append", help="extra expected-change path prefixes")
+    d.add_argument("--out", help="write a markdown diff report")
     d.set_defaults(func=cmd_diff)
 
     args = ap.parse_args()

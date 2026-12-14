@@ -11,31 +11,31 @@
  * = a table row starting with `| TC-`.
  *
  * Rules:
- *   C1  场景类型 must be one of 正向流程/逆向流程/边界场景/业务错误            (error)
- *   C2  建议执行归属 must be Playwright/HTTPRunner/Playwright + HTTPRunner/Manual (error)
- *   C3  用例 ID 格式 TC-{ABBR}-{NNN} 且全文唯一                              (error)
- *   C4  §4.4 execution-state 污染黑名单（全文）                              (error)
- *   C5  §2B.3 wire-level 契约泄漏（仅 case 行）                              (error)
- *   C6  从代码/数据反推的结论 与 工程技巧（仅 case 行，§4.4 2026-06 扩展）   (warn)
- *   C7  每条 case 行含 [Layer 3] 标签                                       (error)
- *   C8  写死 catalog 实例值（应改 seedKey 引用）                             (error)
+ *   C1  scenario type must be one of happy path / negative path / boundary / business error   (error)
+ *   C2  execution owner must be Playwright / HTTPRunner / Playwright + HTTPRunner / Manual    (error)
+ *   C3  case id format TC-{ABBR}-{NNN}, unique across the tree                               (error)
+ *   C4  §4.4 execution-state pollution blacklist (whole file)                                 (error)
+ *   C5  §2B.3 wire-level contract leak (case rows only)                                       (error)
+ *   C6  conclusions reverse-engineered from code or data, and engineering tricks (case rows only, §4.4 2026-06 extension)  (warn)
+ *   C7  every case row carries a [Layer 3] tag                                                (error)
+ *   C8  hardcoded catalog instance values (should reference a seedKey)                        (error)
  *
- * Domain 级规则（跨文件，需要同时看 00-* 元文档 + 全部 case 行）：
- *   C9  00-* 元文档里的硬约束 `[[CON-x]]` 必须被 ≥1 条 case 引用            (error)
- *       + 未打 `[[CON-x]]` 锚点的约束句 → 提醒补锚点                        (warn)
- *   C10 出现输入类控件（阈值/上限/长度…）时必须同时有 边界场景 + 业务错误    (warn)
- *   C11 同一控件出现互斥默认态断言（默认勾选 vs 默认关闭）→ 用例过期/矛盾    (error)
- *   C12 含保存/提交动作的 case 必须断言反馈（成功|失败|提示|报错）           (warn)
+ * Domain-level rules (cross-file: the 00-* meta document plus every case row at once):
+ *   C9  a hard constraint `[[CON-x]]` in the 00-* meta document must be cited by >=1 case     (error)
+ *       + a constraint sentence without the `[[CON-x]]` anchor -> remind to add it             (warn)
+ *   C10 an input control (threshold / upper bound / length ...) needs both boundary and business error cases  (warn)
+ *   C11 the same control asserted with mutually exclusive default states (checked by default vs off by default) -> stale or contradictory cases  (error)
+ *   C12 a case that saves or submits must assert feedback (success | failure | prompt | error)  (warn)
  *
- * C9/C10/C11/C12 的动机见 2026-08-13 demo-b 复盘：
- *   - 「至少选 1 项才可保存」只写在 scope 文档、没有 case → P0 行为无用例守护 (C9)
- *   - Pending time 阈值输入框 85 条用例零覆盖                                (C10)
- *   - TC-WES-008「默认勾选」与 TC-WES-039「默认关闭」互斥共存               (C11)
- *   - Save 静默失败（无 toast/无内联报错）无断言可抓                        (C12)
+ * Why C9/C10/C11/C12 exist, from the 2026-08-13 demo-b review:
+ *   - \"pick at least one item before saving\" lived only in the scope document with no case -> a P0 behavior had no case guarding it (C9)
+ *   - the Pending time threshold input had 85 cases and zero coverage                                    (C10)
+ *   - TC-WES-008 \"checked by default\" and TC-WES-039 \"off by default\" coexisted as contradictions (C11)
+ *   - a silent Save failure (no toast, no inline error) had no assertion able to catch it                 (C12)
  *
- * 标 [SUPERSEDED ...] / [DEPRECATED] 的归档行（保留 ID、正文"已废弃"、指向继承它的
- * 新 case）不是 active case，跳过 active-case 内容检查（C5/C6/C7/C8）；仅 C1/C2/C3
- * 这类 ID/格式完整性仍校验。
+ * Rows marked [SUPERSEDED ...] / [DEPRECATED] (id kept, body says deprecated, pointing at the case that
+ * inherits it) are not active cases and skip the active-case content checks (C5/C6/C7/C8); id and format
+ * integrity (C1/C2/C3) is still checked.
  *
  * Usage:
  *   npx tsx scripts/lint-case-design.ts                      # scan default tree, warn-only print
@@ -64,9 +64,9 @@ function normalizeScenario(value: string): string {
   const v = value.trim()
   return SCENARIO_ALIASES[v] ?? v
 }
-// Pytest：接口自动化不是只有 HTTPRunner YAML。真实项目里常见 Python 集成 runner
-// （连外部服务 + 轮询导入 + 读自定义字段），YAML 表达不了。
-// 词表里没有它，就只能在 HTTPRunner（门禁抱怨没 YAML）和 Manual（撒谎）之间选。
+// Pytest: API automation is not only HTTPRunner YAML. Real projects commonly use a Python integration runner
+// (talks to external services, polls an import, reads custom fields) that YAML cannot express.
+// Without it in the vocabulary the only choices are HTTPRunner (the gate complains about missing YAML) or Manual (a lie).
 const EXEC_TYPES = new Set(['Playwright', 'HTTPRunner', 'Pytest',
                             'Playwright + HTTPRunner', 'Playwright + Pytest', 'Manual'])
 
@@ -76,9 +76,9 @@ const C4_BLACKLIST =
 // C5 — wire-level contract leak (case rows only). Mirrors qa-design-review §2B.3.
 // Generalizable wire-level signals (domain-agnostic) + a few known operation names.
 //   part 1: generic transport signals (variables./body./data./filter./status code/operation)
-//   part 2 (2026-06 扩展): bare domain field-paths `<entity>.<field>` — the C5 blind spot
+//   part 2 (2026-06 extension): bare domain field-paths `<entity>.<field>` — the C5 blind spot
 //     that let bare `<entity>.<field>` paths (orders.* / items.* / users.*) survive lint 0.
-//     These are GraphQL response field paths, not behavior — must降级为行为级 (字段语义落 field_matrix).
+//     These are GraphQL response field paths, not behavior — must be downgraded to behavior level (field semantics belong in field_matrix).
 const C5_WIRELEVEL =
   /variables\.[a-zA-Z]|\bbody\.[a-zA-Z]|\bdata\.[a-zA-Z]|filter\.[a-z][a-zA-Z]+|status[ _]code|HTTP 200|POST\s+`?\/?\w*\/?graphql|operation\s+`?[A-Z][a-zA-Z]+|\b(?:note|user|comment|reply|like|tag|topic|feed|order|product|item|cart|payment|address|profile)\.[a-z][a-zA-Z]+/g
 // file-reference / non-wire tails that the §2 entity regex would otherwise catch
@@ -99,14 +99,14 @@ interface Finding {
   msg: string
 }
 
-// C8 — catalog 实例值：必须通过 seedKey 引用，不能写死。
-// 从 tests/qa/test-data/seeds/catalog.json 递归收集所有「实例值」字符串；
-// 枚举 / 状态 / 代码类字段排除（它们在 PRD 过滤器与预期结果里本就该直接出现）。
+// C8 — catalog instance values: they must be referenced through seedKey, never hardcoded.
+// Recursively collect every instance-value string from tests/qa/test-data/seeds/catalog.json;
+// enum / state / code fields are excluded (they belong in the PRD filter and expected result anyway).
 function loadCatalogInstanceValues(): Array<{ value: string; seedKey: string; field: string }> {
   const out: Array<{ value: string; seedKey: string; field: string }> = []
   const seen = new Set<string>()
   const ENUM_KEY = /^(seedKey|envs|notes|status|.*Status|code|.*Code|type|locale|lang|currency|slug|reason|.*Reason|quantity|.*Quantity)$/
-  // 全大写枚举字面量（COMMENT_EMPTY / TOO_MANY_TAGS）不是实例值
+  // upper-case enum literals (COMMENT_EMPTY / TOO_MANY_TAGS) are not instance values
   const ENUM_VALUE = /^[A-Z][A-Z0-9_]{2,}$/
   const push = (value: unknown, seedKey: string, field: string) => {
     if (typeof value === 'number') value = String(value)
@@ -137,7 +137,7 @@ function loadCatalogInstanceValues(): Array<{ value: string; seedKey: string; fi
     const seeds = Array.isArray(raw?.seeds) ? raw.seeds : []
     for (const s of seeds) if (s?.seedKey) walk(s, s.seedKey)
   } catch {
-    /* catalog 读不到 → 该规则禁用 */
+    /* catalog not readable -> this rule is off */
   }
   return out
 }
@@ -151,8 +151,8 @@ function parseArgs() {
   }
   return {
     files: get('--files')?.split(',').map((s) => s.trim()).filter(Boolean),
-    // --domain demo-b-notification → 只扫该 domain。qa.sh 的 case-review-design 节点
-    // 应该带上它：门禁的是"当前这个 feature"，不是全仓历史用例。
+    // --domain demo-b-notification -> scan that domain only. qa.sh's case-review-design node
+    // should pass it: the gate is about the current feature, not the repo's historical cases.
     domain: get('--domain'),
     strict: argv.includes('--strict'),
     json: argv.includes('--json'),
@@ -161,8 +161,8 @@ function parseArgs() {
 
 function defaultFiles(): string[] {
   // functional case markdown only; exclude meta docs (00-*) which aren't case tables
-  // 注意：必须同时收 tracked + untracked。case-design 阶段新写的用例文件通常还没
-  // commit，只用 `git ls-files` 会让 lint 静默扫 0 个文件、给出"0 error"的假绿。
+  // Note: tracked and untracked files both count. Case files written during case-design are usually not
+  // committed yet, so `git ls-files` alone would silently scan 0 files and report a fake green \"0 error\".
   const collected = new Set<string>()
   const add = (out: string) => {
     for (const line of out.split('\n')) {
@@ -172,13 +172,13 @@ function defaultFiles(): string[] {
       }
     }
   }
-  // execFileSync + 参数数组：不经 shell，无注入面（glob 交给 git 自己解析）
+  // execFileSync with an argument array: no shell, no injection surface (globs left to git itself)
   const GLOB = 'tests/qa/functional/**/*.md'
   try {
     add(execFileSync('git', ['ls-files', GLOB], { encoding: 'utf8' }))
     add(execFileSync('git', ['ls-files', '--others', '--exclude-standard', GLOB], { encoding: 'utf8' }))
   } catch {
-    /* 非 git 环境 → 回落到文件系统遍历 */
+    /* not a git environment -> fall back to a filesystem walk */
   }
   if (!collected.size) {
     const walk = (dir: string) => {
@@ -228,49 +228,49 @@ function lintFile(file: string): Finding[] {
     // column-position rules to avoid false positives.
     if (c.length < 9) return
     const caseId = c[0] || ''
-    // [SUPERSEDED v0.2.3] / [DEPRECATED] 行：保留 ID 不删除的归档行（正文为"已废弃"，
-    // 指向继承它的新 case）。它不是 active case，跳过 active-case 内容检查（C5/C6/C7/C8）——
-    // 否则归档行天然缺 Layer 3 会让 case-review 每次稳定打印噪音。ID 完整性（C1/C2/C3）仍校验。
+    // [SUPERSEDED v0.2.3] / [DEPRECATED] rows: archived rows that keep the id (body says deprecated and
+    // points at the case inheriting it). Not an active case, so the active-case content checks (C5/C6/C7/C8) skip it —
+    // otherwise an archived row's missing Layer 3 would print noise on every case-review. Id integrity (C1/C2/C3) is still checked.
     const superseded = /\[(SUPERSEDED|DEPRECATED)\b/i.test(line)
     // C3 — id format + uniqueness
     // module abbrev may be multi-segment (e.g. TC-OD-OV-101 = Order Detail / Overview)
     if (!/^TC-[A-Z]+(-[A-Z]+)*-\d{3}[A-Z]?$/.test(caseId)) {
-      found.push({ file, line: lineNo, rule: 'C3', level: 'error', caseId, msg: `用例 ID "${caseId}" 不符合 TC-{ABBR}-{NNN}` })
+      found.push({ file, line: lineNo, rule: 'C3', level: 'error', caseId, msg: `case id "${caseId}" does not match TC-{ABBR}-{NNN}` })
     } else if (idSeen.has(caseId)) {
-      found.push({ file, line: lineNo, rule: 'C3', level: 'error', caseId, msg: `用例 ID "${caseId}" 重复（首见 line ${idSeen.get(caseId)}）` })
+      found.push({ file, line: lineNo, rule: 'C3', level: 'error', caseId, msg: `case id "${caseId}" is duplicated (first seen at line ${idSeen.get(caseId)})` })
     } else {
       idSeen.set(caseId, lineNo)
     }
     // C1 — scenario type (col 2)
     const scenario = c[2] || ''
     if (!SCENARIO_TYPES.has(scenario)) {
-      found.push({ file, line: lineNo, rule: 'C1', level: 'error', caseId, msg: `场景类型 "${scenario}" 非法（只允许 happy path / negative path / boundary / business error，或对应的中文写法）` })
+      found.push({ file, line: lineNo, rule: 'C1', level: 'error', caseId, msg: `scenario type "${scenario}" is invalid (only happy path / negative path / boundary / business error, or their Chinese spellings)` })
     }
     // C2 — exec type (last col)
     const exec = c[c.length - 1] || ''
     if (!EXEC_TYPES.has(exec)) {
-      found.push({ file, line: lineNo, rule: 'C2', level: 'error', caseId, msg: `建议执行归属 "${exec}" 非法` })
+      found.push({ file, line: lineNo, rule: 'C2', level: 'error', caseId, msg: `execution owner "${exec}" is invalid` })
     }
-    // active-case 内容检查（C5/C6/C7/C8）对归档行不适用 —— 归档行正文是"已废弃"，
-    // 天然无 Layer 3 / 无实例值，扫了只会产生稳定噪音。
+    // The active-case content checks (C5/C6/C7/C8) do not apply to archived rows — their body is deprecated,
+    // they have no Layer 3 and no instance values by nature, and scanning them only produces steady noise.
     if (!superseded) {
       // C7 — Layer 3 present (expect col)
       if (!/\[Layer 3\]/.test(line)) {
-        found.push({ file, line: lineNo, rule: 'C7', level: 'error', caseId, msg: `缺 [Layer 3] DOM 终态标签` })
+        found.push({ file, line: lineNo, rule: 'C7', level: 'error', caseId, msg: `missing the [Layer 3] DOM final-state tag` })
       }
       // C5 — wire-level leak (case row)
       for (const m of line.matchAll(C5_WIRELEVEL)) {
         if (C5_FILE_TAIL.test(m[0])) continue // skip file refs (foo.md / bar.json) the entity regex would catch
-        found.push({ file, line: lineNo, rule: 'C5', level: 'error', caseId, msg: `case 行含 wire-level 标识 "${m[0]}"（§2B.3，应降级为行为级）` })
+        found.push({ file, line: lineNo, rule: 'C5', level: 'error', caseId, msg: `the case row carries the wire-level token "${m[0]}" (§2B.3, should be downgraded to behavior level)` })
       }
       // C6 — data conclusion / trick (case row, warn)
       for (const m of line.matchAll(C6_DATA_CONCLUSION)) {
-        found.push({ file, line: lineNo, rule: 'C6', level: 'warn', caseId, msg: `疑似"代码/数据反推结论或工程技巧" "${m[0]}"（§4.4 扩展，应改为 PRD 行为+正常操作）` })
+        found.push({ file, line: lineNo, rule: 'C6', level: 'warn', caseId, msg: `possible \"conclusion reverse-engineered from code or data, or an engineering trick\" "${m[0]}" (§4.4 extension, should become a PRD behavior plus a normal operation)` })
       }
       // C8 — hardcoded catalog instance value (should be a seedKey reference, qa-design-review §6)
       for (const iv of C8_VALUES) {
         if (line.includes(iv.value)) {
-          found.push({ file, line: lineNo, rule: 'C8', level: 'error', caseId, msg: `写死实例值 "${iv.value}"（= catalog seed \`${iv.seedKey}\`.${iv.field}）——应改为 seedKey 引用` })
+          found.push({ file, line: lineNo, rule: 'C8', level: 'error', caseId, msg: `hardcoded instance value "${iv.value}" (= catalog seed \`${iv.seedKey}\`.${iv.field}) — reference the seedKey instead` })
         }
       }
     }
@@ -279,9 +279,9 @@ function lintFile(file: string): Finding[] {
 }
 
 // ===========================================================================
-// Domain 级规则（C9 / C10 / C11 / C12）
-// 这些规则需要「00-* 元文档 + 该 domain 下所有 case 行」一起看，无法在 lintFile
-// 的单文件 scope 里判定。domain = tests/qa/functional/<domain>/。
+// Domain-level rules (C9 / C10 / C11 / C12)
+// These need \"the 00-* meta document plus every case row under the domain\" at once and cannot be decided
+// within lintFile's single-file scope. domain = tests/qa/functional/<domain>/.
 // ===========================================================================
 
 interface CaseRow {
@@ -289,12 +289,12 @@ interface CaseRow {
   line: number
   caseId: string
   scenario: string
-  text: string   // 整行原文（判定关键词/极性用）
-  expect: string // 预期结果列
-  steps: string  // 步骤列
+  text: string   // the whole raw row (used to judge keywords and polarity)
+  expect: string // expected-result column
+  steps: string  // steps column
 }
 
-/** 收集一个 domain 下所有 active case 行（跳过 SUPERSEDED/DEPRECATED 归档行）。 */
+/** Collect every active case row under a domain (archived SUPERSEDED/DEPRECATED rows are skipped). */
 function collectCases(files: string[]): CaseRow[] {
   const out: CaseRow[] = []
   for (const file of files) {
@@ -316,7 +316,7 @@ function collectCases(files: string[]): CaseRow[] {
         caseId: c[0] || '',
         scenario: normalizeScenario(c[2] || ''),
         text: line,
-        // 10 列标准表：… | 前置条件 | 步骤 | 预期结果 | 建议执行归属
+        // the 10-column standard table: ... | Preconditions | Steps | Expected result | Execution owner
         steps: c[c.length - 4] || '',
         expect: c[c.length - 2] || '',
       })
@@ -326,10 +326,10 @@ function collectCases(files: string[]): CaseRow[] {
 }
 
 // ---- C9 -------------------------------------------------------------------
-// 约定：00-* 元文档里的硬约束用 `[[CON-<slug>]]` 打锚点，case 行任意列引用 `CON-<slug>`。
-// 未被任何 case 引用的约束 = 无用例守护（本次 P0 漏网的根因）。
+// Convention: hard constraints in the 00-* meta document are anchored as `[[CON-<slug>]]`, and any case column may cite `CON-<slug>`.
+// A constraint no case cites = no case guards it (the root cause of the P0 that slipped through).
 const C9_ANCHOR = /\[\[(CON-[A-Za-z0-9_-]+)\]\]/g
-const C9_CONSTRAINT_HINT = /(必须|至少|不得|禁止|不允许|只能|上限|最多)/
+const C9_CONSTRAINT_HINT = /(必须|至少|不得|禁止|不允许|只能|上限|最多|must|at least|shall not|never|only|at most|max)/
 const C9_IGNORE = /<!--\s*lint:C9-ignore\s*-->/
 
 function lintC9(metaFiles: string[], cases: CaseRow[]): Finding[] {
@@ -353,7 +353,7 @@ function lintC9(metaFiles: string[], cases: CaseRow[]): Finding[] {
         }
         return
       }
-      // 约束句但没打锚点 → 提醒（只看列表项/表格行，避免整篇散文误报）
+      // a constraint sentence without an anchor -> remind (only list items and table rows, to avoid prose false positives)
       if (/^\s*[-*|]/.test(line) && C9_CONSTRAINT_HINT.test(line) && line.length > 12) {
         constraintNoAnchor.push({ file, line: idx + 1, text: line.trim().slice(0, 60) })
       }
@@ -369,7 +369,7 @@ function lintC9(metaFiles: string[], cases: CaseRow[]): Finding[] {
     if (!referenced.has(con)) {
       found.push({
         file: at.file, line: at.line, rule: 'C9', level: 'error', caseId: null,
-        msg: `硬约束 ${con} 没有任何 case 引用 —— 该约束无用例守护`,
+        msg: `hard constraint ${con} is cited by no case — nothing guards it`,
       })
     }
   }
@@ -377,27 +377,27 @@ function lintC9(metaFiles: string[], cases: CaseRow[]): Finding[] {
     if (!declared.has(con)) {
       found.push({
         file: '(cases)', line: 0, rule: 'C9', level: 'error', caseId: null,
-        msg: `case 引用了未声明的约束 ${con}（00-* 元文档里没有 [[${con}]] 锚点）`,
+        msg: `a case cites the undeclared constraint ${con} (there is no [[${con}]] anchor in the 00-* meta document)`,
       })
     }
   }
   for (const c of constraintNoAnchor) {
     found.push({
       file: c.file, line: c.line, rule: 'C9', level: 'warn', caseId: null,
-      msg: `疑似硬约束未打 [[CON-x]] 锚点，无法被 C9 守护："${c.text}"`,
+      msg: `a hard constraint looks unanchored, so C9 cannot guard it: "${c.text}"`,
     })
   }
   return found
 }
 
 // ---- C10 ------------------------------------------------------------------
-// 输入类控件一旦出现，必须同时有「边界场景」和「业务错误」两类 case 覆盖它。
-// 只写正向用例是反复出现的雷（身份层已明确点过）。
+// Once an input control appears it needs both a boundary case and a business-error case covering it.
+// Writing only happy-path cases is a recurring trap (already called out explicitly at the identity layer).
 const C10_CONTROLS: Array<{ key: string; re: RegExp }> = [
-  { key: '阈值/时长输入', re: /阈值|hour\(s\)|小时数|分钟数/ },
-  { key: '数量上限', re: /上限|最多\s*\d|数量限制/ },
-  { key: '长度/字符限制', re: /字符|长度|位数/ },
-  { key: 'URL/地址输入', re: /URL 校验|地址格式|必须以 http/ },
+  { key: 'threshold / duration input', re: /阈值|hour\(s\)|小时数|分钟数|threshold|duration/ },
+  { key: 'quantity upper bound', re: /上限|最多\s*\d|数量限制|upper bound|max(?:imum)?\s*\d/ },
+  { key: 'length / character limit', re: /字符|长度|位数|max length|character limit/ },
+  { key: 'URL / address input', re: /URL 校验|地址格式|必须以 http|must start with http/ },
 ]
 
 function lintC10(domain: string, cases: CaseRow[]): Finding[] {
@@ -405,37 +405,37 @@ function lintC10(domain: string, cases: CaseRow[]): Finding[] {
   for (const ctl of C10_CONTROLS) {
     const hits = cases.filter((c) => ctl.re.test(c.text))
     if (!hits.length) continue
-    const hasBoundary = hits.some((c) => c.scenario === '边界场景')
-    const hasError = hits.some((c) => c.scenario === '业务错误')
+    const hasBoundary = hits.some((c) => normalizeScenario(c.scenario) === 'boundary')
+    const hasError = hits.some((c) => normalizeScenario(c.scenario) === 'business error')
     if (hasBoundary && hasError) continue
     const at = hits[0]
-    // 2026-08-19 端到端实测的级联静默失败：场景类型写成「边界值」（C1 非法，但 C1
-    // 不阻断）时，C10 会照常判「缺 边界场景 类用例」——看着像漏了边界用例，其实是
-    // 类型名不合法导致 C10 根本无法判定。误导性结论比不报更糟，所以这里要说实话。
+    // A cascading silent failure measured end to end on 2026-08-19: when a scenario type was written as \"boundary value\" (illegal for C1,
+    // but C1 only warned), C10 still reported \"missing boundary cases\" — it looked like missing boundary cases when in fact
+    // the illegal type name made C10 unable to decide at all. A misleading conclusion is worse than none, so say it plainly.
     const illegal = hits.filter((c) => !SCENARIO_TYPES.has(c.scenario))
     if (illegal.length) {
       found.push({
         file: at.file, line: at.line, rule: 'C10', level: 'warn', caseId: at.caseId,
-        msg: `domain "${domain}" 的「${ctl.key}」控件覆盖**无法判定**：${illegal.length} 条 case 的场景类型非法`
-          + `（${[...new Set(illegal.map((c) => c.scenario))].join('/')}）—— 先按 C1 修正场景类型，C10 才有意义`,
+        msg: `domain "${domain}" control \"${ctl.key}\" coverage **cannot be decided**: ${illegal.length} case(s) carry an illegal scenario type`
+          + ` (${[...new Set(illegal.map((c) => c.scenario))].join('/')}) — fix the scenario types per C1 first, then C10 means something`,
       })
       continue
     }
-    const missing = [!hasBoundary && '边界场景', !hasError && '业务错误'].filter(Boolean).join(' + ')
+    const missing = [!hasBoundary && 'boundary', !hasError && 'business error'].filter(Boolean).join(' + ')
     found.push({
       file: at.file, line: at.line, rule: 'C10', level: 'warn', caseId: at.caseId,
-      msg: `domain "${domain}" 出现「${ctl.key}」控件（${hits.length} 条 case 提到），但缺 ${missing} 类用例`,
+      msg: `domain "${domain}" contains the control \"${ctl.key}\" (mentioned by ${hits.length} case(s)) but lacks ${missing} case(s)`,
     })
   }
   return found
 }
 
 // ---- C11 ------------------------------------------------------------------
-// 同一控件（反引号包裹的 UI 文案）在不同 active case 里出现互斥默认态断言 →
-// 设计稿变更后旧用例没废弃（TC-WES-008 vs TC-WES-039 就是这个形态）。
-const C11_ON = /默认(?:勾选|选中|开启|打开|为\s*ON|开)/
-const C11_OFF = /默认(?:未勾|不勾|未选中|关闭|为\s*OFF|关)/
-const C11_NEAR = 60 // 控件名与极性词的最大字符距离
+// The same control (UI copy in backticks) asserted with mutually exclusive default states across active cases ->
+// a stale case survived a design change (TC-WES-008 vs TC-WES-039 is exactly this shape).
+const C11_ON = /默认(?:勾选|选中|开启|打开|为\s*ON|开)|(?:checked|selected|enabled|on) by default/
+const C11_OFF = /默认(?:未勾|不勾|未选中|关闭|为\s*OFF|关)|(?:unchecked|cleared|disabled|off) by default/
+const C11_NEAR = 60 // max character distance between the control name and the polarity word
 
 function polarityNear(text: string, token: string): 'on' | 'off' | null {
   const i = text.indexOf(token)
@@ -449,10 +449,10 @@ function polarityNear(text: string, token: string): 'on' | 'off' | null {
 }
 
 /**
- * 把控件文案归一化成「语义键」：小写 → 去否定前缀 → 去非字母数字 → 去尾复数 s。
- * 用于发现同一控件的「肯定/否定两版文案」并存 —— 设计稿改文案后旧用例没废弃。
- * 例：`Do not send repeat notification` 与 `Send repeat notifications`
- *     → 都归一化成 sendrepeatnotification
+ * Normalize control copy into a semantic key: lowercase -> drop negation prefixes -> drop non-alphanumerics -> drop a trailing plural s.
+ * Used to find a control whose affirmative and negative copy coexist — the design changed and the old case was not retired.
+ * Example: `Do not send repeat notification` and `Send repeat notifications`
+ *     -> both normalize to sendrepeatnotification
  */
 function semanticKey(label: string): { key: string; negated: boolean } {
   let s = label.trim().toLowerCase()
@@ -472,13 +472,13 @@ function semanticKey(label: string): { key: string; negated: boolean } {
 
 function lintC11Negation(cases: CaseRow[]): Finding[] {
   const found: Finding[] = []
-  // semanticKey → 该键下出现过的 (原文案, case)
+  // semanticKey -> (raw copy, case) pairs seen under that key
   const buckets = new Map<string, Map<string, CaseRow>>()
   for (const cs of cases) {
     for (const m of cs.text.matchAll(/`([^`]{6,60})`/g)) {
       const label = m[1].trim()
-      if (/^[A-Za-z0-9_.\-/]+$/.test(label)) continue // 代码/枚举值，不是 UI 文案
-      if (!/\s|[一-龥]/.test(label)) continue  // 至少是个短语
+      if (/^[A-Za-z0-9_.\-/]+$/.test(label)) continue // code or enum value, not UI copy
+      if (!/\s|[一-龥]/.test(label)) continue  // at least a phrase
       const { key } = semanticKey(label)
       if (key.length < 6) continue
       if (!buckets.has(key)) buckets.set(key, new Map())
@@ -488,7 +488,7 @@ function lintC11Negation(cases: CaseRow[]): Finding[] {
   for (const [, variants] of buckets) {
     if (variants.size < 2) continue
     const entries = [...variants.entries()]
-    // 只在「一个是否定式、另一个不是」时报 —— 纯大小写/复数差异不算矛盾
+    // report only when one form is negative and the other is not — pure case or plural differences are no contradiction
     const negs = entries.filter(([l]) => semanticKey(l).negated)
     const poss = entries.filter(([l]) => !semanticKey(l).negated)
     if (!negs.length || !poss.length) continue
@@ -496,7 +496,7 @@ function lintC11Negation(cases: CaseRow[]): Finding[] {
     const [pLabel, pCase] = poss[0]
     found.push({
       file: nCase.file, line: nCase.line, rule: 'C11', level: 'error', caseId: nCase.caseId,
-      msg: `同一控件的肯定/否定两版文案并存：\`${nLabel}\`(${nCase.caseId}) vs \`${pLabel}\`(${pCase.caseId} @ ${pCase.file}:${pCase.line}) —— 设计稿改文案后旧用例应标 [SUPERSEDED]`,
+      msg: `the affirmative and negative copy of the same control coexist: \`${nLabel}\`(${nCase.caseId}) vs \`${pLabel}\`(${pCase.caseId} @ ${pCase.file}:${pCase.line}) — the old case should be marked [SUPERSEDED] after a design change`,
     })
   }
   return found
@@ -508,7 +508,7 @@ function lintC11(cases: CaseRow[]): Finding[] {
   for (const cs of cases) {
     for (const m of cs.text.matchAll(/`([^`]{4,60})`/g)) {
       const token = m[1].trim()
-      // 只看像 UI 控件文案的 token（含空格的英文短语或中文短语），跳过代码/枚举值
+      // only tokens that look like UI copy (an English phrase with spaces, or a Chinese phrase); skip code and enum values
       if (/^[A-Za-z0-9_.\-/]+$/.test(token)) continue
       const p = polarityNear(cs.text, '`' + token + '`')
       if (!p) continue
@@ -522,7 +522,7 @@ function lintC11(cases: CaseRow[]): Finding[] {
       const b = g.off[0]
       found.push({
         file: a.file, line: a.line, rule: 'C11', level: 'error', caseId: a.caseId,
-        msg: `控件 \`${token}\` 默认态断言互斥：${a.caseId}(${a.file}:${a.line}) 说"默认开" vs ${b.caseId}(${b.file}:${b.line}) 说"默认关" —— 旧用例应标 [SUPERSEDED]`,
+        msg: `control \`${token}\` has contradictory default-state assertions: ${a.caseId}(${a.file}:${a.line}) says \"on by default\" vs ${b.caseId}(${b.file}:${b.line}) says \"off by default\" — the old case should be marked [SUPERSEDED]`,
       })
     }
   }
@@ -530,11 +530,11 @@ function lintC11(cases: CaseRow[]): Finding[] {
 }
 
 // ---- C12 ------------------------------------------------------------------
-// 横切断言：任何含保存/提交动作的 case，预期结果必须断言"给出反馈"。
-// 抓 Save 静默失败（点了没反应、无 toast、无内联报错）这类问题。
-// 共享断言清单见 tests/qa/functional/_SHARED-ASSERTIONS.md
-const C12_SAVE_ACTION = /\bSave\b|保存|提交|点\s*`?Save/
-const C12_FEEDBACK = /成功|失败|提示|报错|toast|Toast|校验|不可保存|被拒|拦/
+// Cross-cutting assertion: any case that saves or submits must assert feedback in its expected result.
+// This catches silent Save failures (clicked, nothing happened, no toast, no inline error).
+// The shared assertion list lives in tests/qa/functional/_SHARED-ASSERTIONS.md
+const C12_SAVE_ACTION = /\bSave\b|保存|提交|点\s*`?Save|submit/
+const C12_FEEDBACK = /成功|失败|提示|报错|toast|Toast|校验|不可保存|被拒|拦|success|failure|error|validation|disabled|cannot save/
 
 function lintC12(cases: CaseRow[]): Finding[] {
   const found: Finding[] = []
@@ -544,13 +544,13 @@ function lintC12(cases: CaseRow[]): Finding[] {
     if (C12_FEEDBACK.test(cs.expect)) continue
     found.push({
       file: cs.file, line: cs.line, rule: 'C12', level: 'warn', caseId: cs.caseId,
-      msg: `含保存/提交动作但预期结果未断言反馈（成功/失败/提示/报错）—— 无法抓静默失败，见 _SHARED-ASSERTIONS.md §1`,
+      msg: `a case saves or submits but its expected result asserts no feedback (success / failure / prompt / error) — silent failures cannot be caught, see _SHARED-ASSERTIONS.md §1`,
     })
   }
   return found
 }
 
-/** 把文件按 domain 目录分组，跑 domain 级规则。 */
+/** Group files by domain directory and run the domain-level rules. */
 function lintDomains(files: string[]): Finding[] {
   const byDomain = new Map<string, string[]>()
   for (const f of files) {
@@ -584,7 +584,7 @@ function main() {
     const prefix = path.join('tests', 'qa', 'functional', args.domain) + path.sep
     files = files.filter((f) => f.startsWith(prefix))
     if (!files.length) {
-      console.error(`[ERR] --domain "${args.domain}" 下没找到用例文件（${prefix}）`)
+      console.error(`[ERR] no case file found under --domain "${args.domain}" (${prefix})`)
       process.exit(2)
     }
   }

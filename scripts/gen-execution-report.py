@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """
-gen-execution-report — 从用例 SoT + 执行结果 + 证据载荷，生成**自包含**的执行报告。
+gen-execution-report — build a **self-contained** execution report from the case SoT, the execution results and the evidence payloads.
 
-由来（2026-08-20，用户两次指出）：
-  1. 「报告只写 PASS + 单号，别人不知道执行通过可不可信，没有证据」
-  2. 「最终报告要完整 —— 别的同事要能知道执行了哪些用例、如何执行的、
-      预期结果与实际结果，API 的要有请求体和响应结果，UI 的要有截图」
+Origin (2026-08-20, raised twice by the user):
+  1. \"the report says only PASS plus a ticket id; nobody can tell whether the pass is trustworthy, there is no evidence\"
+  2. \"the final report must be complete — a colleague must be able to see which cases ran, how they ran,
+     the expected and the actual result; API cases need request and response bodies, UI cases need screenshots\"
 
-所以报告不能手写。手写必然漏、必然与 SoT 漂移（实测：手改出来的 result.md 顶着
-「最终报告」标题却没有 52 条判定表）。这个脚本把三个来源机械拼起来：
+So the report cannot be hand-written. Hand-writing always misses rows and drifts from the SoT (measured: a hand-edited result.md
+carried a \"final report\" title with no per-case verdict table). This script splices three sources mechanically:
 
-  用例 md（SoT）        → 用例 ID / 标题 / 场景类型 / 优先级 / 前置 / 步骤 / **预期结果**
-  执行结果 json         → 判定 / detail（实际结果）
-  evidence/<id>.json    → 如何执行 / 请求体 / 响应体 / 期望-实测逐字段对照
+  case md (SoT)        -> case id / title / scenario / priority / preconditions / steps / **expected result**
+  execution result json -> verdict / detail (actual result)
+  evidence/<id>.json   -> how it ran / request body / response body / field-by-field expected versus actual
 
-缺任何一样都如实标注，不用「已验证」之类的空话糊过去。
+Anything missing is labeled honestly, never papered over with phrases like \"verified\".
 
-用法：
-  python3 scripts/gen-execution-report.py <domain> --out <md 路径> [--title "..."]
+Usage:
+  python3 scripts/gen-execution-report.py <domain> --out <md path> [--title \"...\"]
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ CASE_ID = re.compile(r"\bTC-[A-Z]{2,6}-\d{1,4}\b")
 
 
 def load_cases(domain: str) -> dict[str, dict]:
-    """从用例 md 读每条 case 的完整定义（含预期结果）。"""
+    """Read each case's full definition from the case md (expected result included)."""
     out: dict[str, dict] = {}
     root = REPO / "tests" / "qa" / "functional" / domain
     for path in sorted(root.rglob("*.md")):
@@ -56,19 +56,19 @@ def load_cases(domain: str) -> dict[str, dict]:
 
 
 def load_results(domain: str) -> tuple[dict[str, dict], list[str]]:
-    """从 reports/*.json 汇总每条 case 的最终判定（后写的覆盖先写的）。
+    """Aggregate the final verdict per case from reports/*.json (later writes win).
 
-    轮次顺序取自 `reports/<domain>/rounds.json` 的显式声明，未声明的按 mtime 追加
-    到末尾并标记告警。
+    Round order comes from an explicit declaration in reports/<domain>/rounds.json; undeclared files are appended
+    by mtime with a warning.
 
-    为什么要显式声明，两次教训：
-      1. 曾按「文件名带 retry/fix 视为后续轮次」排序 —— `retry-matrix.json`（较早的
-         重试轮）因此排在 `rerun-matrix.json`（最新一轮）之后，把新判定覆盖回旧的，
-         报告会稳定显示过期结论。文件名不承载轮次信息。
-      2. 改用 mtime 后发现 mtime 也不可靠 —— 这批历史文件被一次不带 `-p` 的 `cp`
-         拷进来，四个文件的 mtime 全等于同一个拷贝时刻，真实轮次时间已丢。
+    Why the order must be declared explicitly — two lessons:
+      1. Ordering once treated a file whose name contains retry/fix as a later round — retry-matrix.json (an earlier
+         retry round) thus sorted after rerun-matrix.json (the newest round), so a new verdict was overwritten by an old one and the
+         report kept showing a stale conclusion. A file name does not carry round information.
+      2. Switching to mtime turned out unreliable too — those historical files were copied in with a single `cp` without -p,
+         so all four mtimes equaled the copy moment and the real round times were lost.
 
-    轮次顺序决定哪条判定成为终判，是报告最不该靠猜的部分，所以由人写下来、可审计。
+    Round order decides which verdict is final, the part of a report least open to guessing, so a human writes it down and it stays auditable.
     """
     out: dict[str, dict] = {}
     d = REPO / "tests" / "qa" / "reports" / domain
@@ -115,9 +115,9 @@ def load_results(domain: str) -> tuple[dict[str, dict], list[str]]:
         if m:
             order.append(f"`{f.name}` — {m.get('at','?')} — {m.get('what','')}")
         else:
-            order.append(f"`{f.name}` — ⚠ **未在 rounds.json 声明**，按 mtime "
+            order.append(f"`{f.name}` — ⚠ **not declared in rounds.json**, appended by mtime "
                          f"{datetime.datetime.fromtimestamp(f.stat().st_mtime):%m-%d %H:%M} "
-                         f"追加到末尾 —— 请补声明，否则轮次顺序不可审计")
+                         f"to the end — declare it, otherwise the round order is not auditable")
     return out, order
 
 
@@ -135,13 +135,13 @@ def load_evidence(domain: str) -> dict[str, dict]:
 
 
 def load_defects(domain: str) -> dict[str, dict]:
-    """FAIL 用例 -> 已提缺陷单。
+    """FAIL cases -> the defect already filed.
 
-    读 `reports/<domain>/defects.json`，形如
-      {"TC-VRC-002": {"key": "PROJ-1234", "note": "未知列回归"}}
+    Reads reports/<domain>/defects.json, shaped like
+      {"TC-VRC-002": {"key": "PROJ-1234", "note": "unknown-column regression"}}
 
-    为什么要它：报告读者看到 FAIL 的第一个问题是「这个提了吗」。不给答案，
-    别人就得自己去缺陷系统搜，或者以为没人管。
+    Why: the first question a reader asks about a FAIL is \"was this filed\". Without an answer,
+    they either search the defect tracker themselves or assume nobody cares.
     """
     p = REPO / "tests" / "qa" / "reports" / domain / "defects.json"
     if not p.is_file():
@@ -153,7 +153,7 @@ def load_defects(domain: str) -> dict[str, dict]:
 
 
 def load_screenshots(domain: str) -> dict[str, list[str]]:
-    """UI 用例的截图：reports/<domain>/screenshots/<case_id>*.png"""
+    """UI case screenshots: reports/<domain>/screenshots/<case_id>*.png"""
     out: dict[str, list[str]] = {}
     d = REPO / "tests" / "qa" / "reports" / domain / "screenshots"
     if not d.is_dir():
@@ -169,7 +169,7 @@ def load_screenshots(domain: str) -> dict[str, list[str]]:
 
 def j(obj, limit=2200) -> str:
     s = json.dumps(obj, ensure_ascii=False, indent=2)
-    return s if len(s) <= limit else s[:limit] + "\n… （截断，完整内容见 evidence 文件）"
+    return s if len(s) <= limit else s[:limit] + "\n… (truncated, see the evidence file for the full content)"
 
 
 def is_api(attr: str) -> bool:
@@ -181,67 +181,67 @@ def is_ui(attr: str) -> bool:
 
 
 def defect_link(key: str) -> str:
-    """缺陷单链接。QA_DEFECT_URL 未配置时退化为纯文本单号 —— 不绑定任何追踪系统。"""
+    """Defect link. Without QA_DEFECT_URL it degrades to the plain key — no tracker is assumed."""
     base = os.environ.get("QA_DEFECT_URL", "").strip().rstrip("/")
     return f"[{key}]({base}/{key})" if base else str(key)
 
 def render_case(c: dict, res: dict | None, ev: dict | None,
                 shots: list[str] | None, defect: dict | None = None) -> str:
-    verdict = (res or {}).get("status", "未执行")
+    verdict = (res or {}).get("status", "NOT RUN")
     mark = {"PASS": "PASS", "FAIL": "**FAIL**", "OBSERVED": "*OBSERVED*",
             "BLOCKED": "*BLOCKED*"}.get(verdict, verdict)
     if defect and defect.get("key"):
-        mark += (f" — 已提 {defect_link(defect['key'])}"
+        mark += (f" — filed as {defect_link(defect['key'])}"
                  + (f"（{defect['note']}）" if defect.get("note") else ""))
     elif verdict == "FAIL":
-        mark += " — ⚠ **尚未提单**"
+        mark += " — ⚠ **not filed yet**"
     L = [f"### {c['id']} — {c['title']}", "",
          f"| | |", f"|---|---|",
-         f"| 判定 | {mark} |",
-         f"| 优先级 / 场景类型 | {c['priority']} / {c['scenario']} |",
-         f"| 模块 | {c['module']} |",
-         f"| 对应条款 | {c['clause']} |",
-         f"| 执行归属 | {c['attribution']} |",
-         f"| 用例来源 | `{c['source']}` |", ""]
+         f"| Verdict | {mark} |",
+         f"| Priority / scenario | {c['priority']} / {c['scenario']} |",
+         f"| Module | {c['module']} |",
+         f"| Clause | {c['clause']} |",
+         f"| Execution owner | {c['attribution']} |",
+         f"| Case source | `{c['source']}` |", ""]
 
-    L += ["**前置条件**", "", c["precondition"] or "（未声明）", "",
-          "**执行步骤**", "", c["steps"] or "（未声明）", "",
-          "**预期结果**", "", c["expected"] or "（未声明）", ""]
+    L += ["**Preconditions**", "", c["precondition"] or "(not declared)", "",
+          "**Steps**", "", c["steps"] or "(not declared)", "",
+          "**Expected result**", "", c["expected"] or "(not declared)", ""]
 
     if ev and ev.get("how"):
-        L += ["**如何执行**", "", "```json", j(ev["how"], 900), "```", ""]
-    L += ["**实际结果**", "", ((res or {}).get("detail") or "（无执行记录）"), ""]
+        L += ["**How it ran**", "", "```json", j(ev["how"], 900), "```", ""]
+    L += ["**Actual result**", "", ((res or {}).get("detail") or "(no execution record)"), ""]
 
-    # 判定变更史：只在**结论变过**时展示。
-    # 由来：一份结果文件只要 mtime 更新，就能让判定被覆盖 —— 包括那些由「已知不适
-    # 用于该用例的 harness」产出的判定（实测 TC-VMG-006：runner 每步等
-    # 「笔记被更新」，而该用例的预期恰是「状态不变」，必然超时报 FAIL；它本该
-    # 由 runner 的 idempotent_reupload 覆盖，但那条说明只写在 spec 注释里，机器
-    # 查不到）。把变更史摊开，读者能自己判断终判可不可信，而不是被最后一次写入绑定。
+    # Verdict change history: shown only when **the conclusion changed**.
+    # Why: any result file with a newer mtime could overwrite a verdict — including verdicts produced by a harness that is known
+    # not applicable to that case (measured TC-VMG-006: the runner waited at each step for "the note was updated" while the case's
+    # expectation was precisely \"the state does not change\", so it timed out to FAIL every time; it should have been covered by the runner's
+    # idempotent_reupload, but that note lived only in a spec comment where no machine could read it). Show the history and a reader can
+    # judge for themselves whether the final verdict is trustworthy instead of being bound by the last write.
     hist = (res or {}).get("history") or []
     if len({h[2] for h in hist}) > 1:
-        L += ["**判定变更史** —— 本用例跨轮结论不一致，终判取最后一行：", "",
-              "| 轮次时间 | 结果文件 | 判定 |", "|---|---|---|"]
+        L += ["**Verdict change history** — this case's conclusion differs across rounds; the final verdict is the last row:", "",
+              "| Round time | Result file | Verdict |", "|---|---|---|"]
         L += [f"| {t} | `{f}` | {s} |" for t, f, s in hist]
         L += [""]
 
     if is_api(c["attribution"]):
         if ev and ev.get("request"):
-            L += ["**请求体**", "", "```json", j(ev["request"]), "```", ""]
+            L += ["**Request body**", "", "```json", j(ev["request"]), "```", ""]
         if ev and ev.get("response"):
-            L += ["**响应体（关键字段）**", "", "```json", j(ev["response"]), "```", ""]
+            L += ["**Response body (key fields)**", "", "```json", j(ev["response"]), "```", ""]
         if ev and ev.get("asserted"):
-            L += ["**期望 vs 实测（逐字段）**", "", "```json", j(ev["asserted"]), "```", ""]
+            L += ["**Expected vs measured (field by field)**", "", "```json", j(ev["asserted"]), "```", ""]
         if not ev:
-            L += ["> ⚠ **无证据载荷** —— 该用例本轮未落 `evidence/<case_id>.json`，",
-                  "> 报告无法提供请求体/响应体，读者无法据此复核。需重跑 runner 产出。", ""]
+            L += ["> ⚠ **no evidence payload** — this case wrote no `evidence/<case_id>.json` this round,",
+                  "> so the report cannot offer request or response bodies and a reader cannot re-check it. Re-run the runner to produce them.", ""]
     if is_ui(c["attribution"]):
         if shots:
-            L += ["**截图**", ""] + [f"![{c['id']}]({s})" for s in shots] + [""]
+            L += ["**Screenshots**", ""] + [f"![{c['id']}]({s})" for s in shots] + [""]
         else:
-            L += ["> ⚠ **无截图** —— UI 用例的结论需要截图佐证，本轮未采集。", ""]
+            L += ["> ⚠ **no screenshot** — a UI conclusion needs screenshot support and none was collected this round.", ""]
     if c["attribution"].strip() == "Manual":
-        L += ["> 手工执行用例：结论以上方「实际结果」为准。", ""]
+        L += ["> Manually executed case: the actual result above is the conclusion.", ""]
     return "\n".join(L)
 
 
@@ -261,84 +261,75 @@ def main() -> int:
     order = sorted(cases, key=lambda k: (k.split("-")[1], int(k.split("-")[2])))
     dist: dict[str, int] = {}
     for cid in order:
-        dist[results.get(cid, {}).get("status", "未执行")] = \
-            dist.get(results.get(cid, {}).get("status", "未执行"), 0) + 1
+        dist[results.get(cid, {}).get("status", "NOT RUN")] = \
+            dist.get(results.get(cid, {}).get("status", "NOT RUN"), 0) + 1
 
     api_cases = [c for c in order if is_api(cases[c]["attribution"])]
     ui_cases = [c for c in order if is_ui(cases[c]["attribution"])]
     api_no_ev = [c for c in api_cases if c not in ev]
     ui_no_shot = [c for c in ui_cases if c not in shots]
 
-    head = [f"# {args.title or args.domain + ' — 执行报告'}", "",
-            "> 本报告由 `scripts/gen-execution-report.py` 从三个来源机械生成，非手写：",
-            "> 用例 SoT（`tests/qa/functional/<domain>/`）+ 执行结果 JSON + 证据载荷"
+    head = [f"# {args.title or args.domain + ' — execution report'}", "",
+            "> Generated mechanically from three sources by `scripts/gen-execution-report.py`, never hand-written:",
+            "> case SoT (`tests/qa/functional/<domain>/`) plus execution-result JSON plus evidence payloads",
             "（`reports/<domain>/evidence/<case_id>.json`）。",
-            "> 每条用例自包含：前置、步骤、预期、如何执行、实际结果，"
-            "接口用例附请求体/响应体/逐字段对照，UI 用例附截图。", "",
-            "## 汇总", "",
-            "| 判定 | 条数 |", "|---|---|"]
-    for k in ("PASS", "FAIL", "OBSERVED", "BLOCKED", "未执行"):
+            "> Every case is self-contained: preconditions, steps, expected result, how it ran, actual result;",
+            "> API cases add request/response bodies and a field-by-field comparison, UI cases add screenshots.", "",
+            "## Summary", "",
+            "| Verdict | Count |", "|---|---|"]
+    for k in ("PASS", "FAIL", "OBSERVED", "BLOCKED", "NOT RUN"):
         if dist.get(k):
             head.append(f"| {k} | **{dist[k]}** |")
-    head += [f"| **合计** | **{len(order)}** |", "",
-             "| 证据完整性 | 数量 |", "|---|---|",
-             f"| 接口层用例（HTTPRunner/Pytest） | {len(api_cases)} |",
-             f"| 其中**有**请求体+响应体载荷 | **{len(api_cases) - len(api_no_ev)}** |",
-             f"| 其中缺载荷（报告已逐条标注） | {len(api_no_ev)} |",
-             f"| UI 用例（Playwright） | {len(ui_cases)} |",
-             f"| 其中有截图 | {len(ui_cases) - len(ui_no_shot)} |", ""]
-    head += ["<details><summary>关于「脚本覆盖率 / 自动化豁免率」这个数字（必读）</summary>", "",
-             "门禁会报「自动化豁免占比 76%」。这个数字对本需求**不代表覆盖不足**，但也不该被"
-             "无声掩盖，所以在这里说清楚：", "",
-             "门禁 G5 的口径是「每条用例应有一个脚本按 case ID 引用它」。本需求不是这样组织的 ——"
-             "52 条用例由 **3 个共用 harness** 驱动，用例 ID 作为**数据**传入，而不是每条一个脚本：", "",
-             "| harness | 覆盖 | 组织方式 |", "|---|---|---|",
-             "| `runner.py` | 独立用例（可并发） | 读 spec 里的 case 列表，逐条上传 fixture → 等导入 → 读回 → `assert_row` 按字段真值表比对 |",
-             "| `runner.py` | 顺序相关用例 | 同上，但 case 内多步严格串行，验多文件合并语义 |",
-             "| `runner.py` | 一致性守卫 | observe / judge 分离，验文件落位、建单数、幂等等跨层一致性 |", "",
-             "所以「豁免」是**核算方式的差异**，不是没验。真正能说明覆盖强度的是下面两个数字：",
-             "**52/52 条有四段证据载荷**（如何执行 / 请求体 / 响应体 / 逐字段对照），"
-             "以及**红灯自证 12/12 通过**（人为篡改观测值，断言必须按声明的理由变红）。", "",
-             "反过来说，这种组织方式的代价也要讲明：单条用例没有独立脚本，"
-             "**改 harness 会同时影响一批用例**，而 G5 那种「每条用例都有专属脚本」的结构不会。", "",
+    head += [f"| **Total** | **{len(order)}** |", "",
+             "| Evidence completeness | Count |", "|---|---|",
+             f"| Interface-layer cases (HTTPRunner/Pytest) | {len(api_cases)} |",
+             f"| of which **with** request+response payload | **{len(api_cases) - len(api_no_ev)}** |",
+             f"| of which missing a payload (annotated per case) | {len(api_no_ev)} |",
+             f"| UI cases (Playwright) | {len(ui_cases)} |",
+             f"| of which with screenshots | {len(ui_cases) - len(ui_no_shot)} |", ""]
+    head += ["<details><summary>About the \"script coverage / automation waiver\" number (worth reading)</summary>", "",
+             "The gate reports a waiver percentage. That number does not automatically mean coverage is thin, but it "
+             "should never be hidden silently either:", "",
+             f"G5's rule is \"each case should be cited by a script through its case ID\". This requirement holds "
+             f"{len(order)} case(s), {len(api_cases)} at the interface layer and {len(ui_cases)} on the UI, driven by shared "
+             "harnesses that receive the case ID as data instead of one script per case:", "",
+             "So a waiver here is a **difference in accounting**, not an absence of verification. What actually shows "
+             "coverage strength is the evidence payload and red-light proof rows in the table above.", "",
              "</details>", ""]
     if not ui_cases:
-        head += ["> **关于截图**：本需求 52 条用例全部是接口层（HTTPRunner 40 / Pytest 12），"
-                 "没有 UI 用例，因此没有截图。",
-                 "> 原因：该功能是 SFTP 文件导入的后端链路（文件投递 → 解析 → 建单/更新 → "
-                 "`import_logs`），产品侧没有对应的操作界面，",
-                 "> 所有可观察结论都在接口与数据层。每条用例的证据形式因此是"
-                 "**请求体 + 响应体 + 逐字段对照**，而不是截图。", ""]
+        head += ["> **About screenshots**: every case here is at the interface layer, so there are no UI screenshots.",
+                 "> All observable conclusions live at the API and data layer, and each case's evidence is a request body,",
+                 "> a response body and a field-by-field comparison rather than a picture.", ""]
     if api_no_ev:
-        head += [f"缺载荷用例：{', '.join(api_no_ev)}", ""]
+        head += [f"cases missing a payload: {', '.join(api_no_ev)}", ""]
 
-    head += ["<details><summary>判定来源与轮次顺序（后者覆盖前者）</summary>", "",
-             "同一条用例可能跑过多轮，本报告取**最后一轮**的判定。轮次顺序取自 "
-             "`reports/demo-e-ftp-import/rounds.json` 的显式声明 —— 不靠文件名也不靠 "
-             "mtime 推断（两者都试过，都会把过期判定扶正）：", ""]
+    head += ["<details><summary>Where the verdicts come from, and the round order (later overrides earlier)</summary>", "",
+             "A case may run several rounds and this report takes the **last** verdict. The order comes from an explicit declaration in "
+             f"`reports/{args.domain}/rounds.json` — never inferred from file names nor from "
+             "mtime — both were tried and both can promote a stale verdict):", ""]
     head += [f"{i}. {s}" for i, s in enumerate(round_order, 1)]
     head += ["", "</details>", ""]
 
     unfiled = [c for c in order
                if results.get(c, {}).get("status") == "FAIL" and c not in defects]
     if unfiled:
-        head += [f"> ⚠ **{len(unfiled)} 条 FAIL 尚未提单**："
-                 f"{', '.join(unfiled)} —— 需裁决后补单或改判。", ""]
+        head += [f"> ⚠ **{len(unfiled)} FAIL case(s) not filed yet**:"
+                 f"{', '.join(unfiled)} — decide, then file or re-judge.", ""]
 
-    head += ["## 判定索引", "", "| 用例 ID | 判定 | 标题 | 缺陷单 | 证据 |",
+    head += ["## Verdict index", "", "| Case ID | Verdict | Title | Defect | Evidence |",
              "|---|---|---|---|---|"]
     for cid in order:
-        st = results.get(cid, {}).get("status", "未执行")
-        # 证据列给出**可点击的载荷文件路径**，而不只是一个 ✓。
-        # 门禁 G3 要求判定所在行带证据信号，一个对勾不算 —— 读者点不开就等于没有。
-        e = (f"[载荷](evidence/{cid}.json)" if cid in ev
-             else (f"[截图]({shots[cid][0]})" if cid in shots else "—"))
+        st = results.get(cid, {}).get("status", "NOT RUN")
+        # The evidence column gives a **clickable payload path**, not just a tick.
+        # G3 requires an evidence signal on the verdict row and a tick does not count — a link nobody can open is no evidence.
+        e = (f"[payload](evidence/{cid}.json)" if cid in ev
+             else (f"[screenshot]({shots[cid][0]})" if cid in shots else "—"))
         d = defects.get(cid) or {}
         dk = (defect_link(d["key"])
-              if d.get("key") else ("⚠ 未提" if st == "FAIL" else "—"))
+              if d.get("key") else ("⚠ not filed" if st == "FAIL" else "—"))
         head.append(f"| [{cid}](#{cid.lower()}--{cases[cid]['title'][:12]}) | {st} "
                     f"| {cases[cid]['title'][:44]} | {dk} | {e} |")
-    head += ["", "---", "", "## 逐条明细", ""]
+    head += ["", "---", "", "## Case details", ""]
 
     body = [render_case(cases[cid], results.get(cid), ev.get(cid), shots.get(cid),
                         defects.get(cid))
@@ -347,10 +338,10 @@ def main() -> int:
     pathlib.Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(args.out).write_text("\n".join(head) + "\n\n---\n\n".join(body) + "\n",
                                       encoding="utf-8")
-    print(f"生成 {args.out}")
-    print(f"  用例 {len(order)} 条 | 判定 {dist}")
-    print(f"  接口用例 {len(api_cases)} 条，有载荷 {len(api_cases)-len(api_no_ev)} 条")
-    print(f"  UI 用例 {len(ui_cases)} 条，有截图 {len(ui_cases)-len(ui_no_shot)} 条")
+    print(f"generated {args.out}")
+    print(f"  cases {len(order)} | verdicts {dist}")
+    print(f"  interface cases {len(api_cases)}, with payload {len(api_cases)-len(api_no_ev)}")
+    print(f"  UI cases {len(ui_cases)}, with screenshots {len(ui_cases)-len(ui_no_shot)}")
     return 0
 
 

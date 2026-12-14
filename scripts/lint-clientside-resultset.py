@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-lint-clientside-resultset — R5 / §3.2.3b 二选一覆盖闸（automation-common-standards.md）。
+lint-clientside-resultset — the R5 / §3.2.3b either-or coverage gate (automation-common-standards.md).
 
-数据交互型 Playwright case（筛选/搜索/排序/tab）必须断言「结果集」——服务端形态走网络
-断言（R1–R4），客户端形态走 R5（DOM 结果集不变式）。标准是**每条 P0/P1 数据交互 case**，
-故本 lint **按 test() 粒度**判定（不是 file 级——file 级会让同一 spec 里某个 case 的断言
-「连坐放行」其他弱断言 case，造成 false negative）。
+A data-interaction Playwright case (filter / search / sort / tab) must assert the result set — server shape via a network
+assertion (R1-R4), client shape via R5 (a DOM result-set invariant). The standard applies to **every P0/P1 data-interaction case**,
+so this lint decides **per test()**, not per file — per file would let one case's assertion clear other weak cases in the same spec,
+producing a false negative).
 
-判定（逐个 test）：标题含数据交互关键词的 test，其**自身 body** 若满足下列任一即放行：
-  - 网络断言：waitForResponse / waitForRequest / expectGraphQLRequest
-  - 结果集断言：调用 expectEveryVisibleRowMatches / visibleRows，或对行/文本做 toHaveCount
-  - 豁免：body 内 `// result-set-exempt: <理由>`（或文件头部声明整文件豁免）
-否则该 case 判为违规（疑似只验控件存在 / CSS / 单条存在性）。
+Decision (per test): for a test whose title carries a data-interaction keyword, its **own body** passes if any of these holds:
+  - network assertion: waitForResponse / waitForRequest / expectGraphQLRequest
+  - result-set assertion: calls expectEveryVisibleRowMatches / visibleRows, or a toHaveCount on a row or text
+  - waiver: `// result-set-exempt: <reason>` inside the body (or a file-level waiver declared at the top)
+otherwise the case is a violation (it likely checks only that a control exists, CSS, or a single row).
 
-用法：python3 scripts/lint-clientside-resultset.py [--path tests/e2e/specs] [--json]
-退出码：有违规 → 1；干净 → 0。
+Usage: python3 scripts/lint-clientside-resultset.py [--path tests/e2e/specs] [--json]
+Exit code: violations -> 1; clean -> 0.
 """
 import argparse
 import json
@@ -23,20 +23,20 @@ import sys
 from pathlib import Path
 
 DATA_KW = re.compile(r"filter|search|sort|\btab\b|\bview\b|筛选|搜索|排序|切换|视图|过滤", re.IGNORECASE)
-# 只匹配真正的 test 定义（test( / test.skip|only|fixme|fail(），排除 test.step(/describe(/info( 等
+# Match real test definitions only (test( / test.skip|only|fixme|fail( ), excluding test.step(/describe(/info( and the like
 TEST_START = re.compile(r"""\btest(?:\.(?:skip|only|fixme|fail))?\(\s*(['"`])(?P<title>(?:\\.|(?!\1).)*)\1""")
-# 网络/响应契约断言信号：直接 waitForResponse/Request，或经 helper 返回 response 后在 test
-# body 里断言响应/请求体（response.json() / postDataJSON）——后者覆盖 order 的 applyFilterViaUI 等。
+# Network / response-contract assertion signals: direct waitForResponse/Request, or a helper returning a response that the test
+# body then asserts on (response.json() / postDataJSON) — the latter covers order's applyFilterViaUI and friends.
 NET = re.compile(r"waitForResponse|waitForRequest|expectGraphQLRequest|\.json\s*\(\s*\)|postDataJSON")
 RESULTSET = re.compile(r"expectEveryVisibleRowMatches|visibleRows\s*\(")
-# row/text 上的 count 断言（覆盖负向"0 行"/"恰 1 行"等结果集判定）
+# count assertions on rows or text (covering negative "0 rows" and "exactly 1 row" result-set decisions)
 COUNT_ON_ROWS = re.compile(r"toHaveCount\s*\(")
 ROWISH = re.compile(r"getByRole\(\s*['\"]row['\"]|tbody tr|getByText|visibleRows")
 EXEMPT = re.compile(r"result-set-exempt\s*:", re.IGNORECASE)
 
 
 def split_tests(text: str):
-    """切成 [(title, body)]；body = 本 test( 到下一个 test( 之间的片段。"""
+    """Split into [(title, body)]; body runs from this test( to the next test(."""
     starts = [(m.start(), m.group("title")) for m in TEST_START.finditer(text)]
     out = []
     for i, (pos, title) in enumerate(starts):
@@ -48,7 +48,7 @@ def split_tests(text: str):
 def body_has_resultset(body: str) -> bool:
     if NET.search(body) or RESULTSET.search(body) or EXEMPT.search(body):
         return True
-    # count 断言 + 行/文本定位 = 对结果集的（含负向）断言
+    # count assertion plus a row/text locator = an assertion on the result set (negative form included)
     if COUNT_ON_ROWS.search(body) and ROWISH.search(body):
         return True
     return False
@@ -59,7 +59,7 @@ def scan_file(p: Path):
     tests, first_test_pos = split_tests(text)
     if not tests:
         return []
-    # 文件头部（第一个 test 之前）出现 result-set-exempt → 整文件豁免（纯结构 spec）
+    # A result-set-exempt marker before the first test -> the whole file is waived (a purely structural spec)
     if EXEMPT.search(text[:first_test_pos]):
         return []
     violations = []
@@ -90,17 +90,17 @@ def main():
     if args.json:
         print(json.dumps({"violations": violations}, ensure_ascii=False, indent=2))
     elif not violations:
-        print("lint-clientside-resultset: ✅ 无违规（每条数据交互 case 都有网络断言 / 结果集断言 / 豁免）")
+        print("lint-clientside-resultset: OK - no violation (every data-interaction case has a network assertion, a result-set assertion or a waiver)")
     else:
         by_file: dict[str, list[str]] = {}
         for v in violations:
             by_file.setdefault(v["file"], []).append(v["test"])
-        print(f"lint-clientside-resultset: ⚠️ {len(violations)} 条数据交互 case 疑似违反 R5/二选一闸（按 test 粒度）：")
+        print(f"lint-clientside-resultset: {len(violations)} data-interaction case(s) possibly violate the R5 / either-or gate (decided per test):")
         for f, tests in by_file.items():
             print(f"  [R5] {f}")
             for t in tests:
                 print(f"        · {t[:88]}")
-        print("  → 每条加 expectEveryVisibleRowMatches 结果集断言 / 网络断言 / `// result-set-exempt: <理由>`")
+        print("  -> add an expectEveryVisibleRowMatches result-set assertion, a network assertion, or `// result-set-exempt: <reason>` to each")
     return 1 if violations else 0
 
 
