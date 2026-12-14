@@ -558,7 +558,7 @@ def has_section(path: Path, title: str) -> bool:
     text = read_text(path)
     if text is None:
         return False
-    return section_body(text, title) is not None
+    return any(section_body(text, candidate) is not None for candidate in section_titles(title))
 
 
 def has_any_section(path: Path, titles: list[str]) -> bool:
@@ -1583,15 +1583,73 @@ REQUIREMENT_TYPES = {
     "技术需求": "technical",
 }
 
+# 产物可以写成英文标题/字段，引擎两种都认：英文是新产物默认，中文留给存量产物。
+SECTION_ALIASES = {
+    "差异清单": ["Gap list", "Gap analysis"],
+    "差异分析": ["Gap analysis"],
+    "风险": ["Risks", "Risk"],
+    "风险和不覆盖项": ["Risks and uncovered areas"],
+    "风险与覆盖缺口": ["Risks and coverage gaps"],
+    "待确认项": ["Open questions", "Items to confirm"],
+    "待确认问题": ["Open questions"],
+    "功能测试用例": ["Functional test cases", "Test cases"],
+    "测试范围": ["Test scope"],
+    "执行 Profile": ["Execution profile"],
+    "覆盖摘要": ["Coverage summary"],
+    "测试执行结果": ["Test results", "Execution results"],
+    "发布结论": ["Release verdict", "Release conclusion"],
+    "性能结果": ["Performance results"],
+    "人工发布检查": ["Manual release checklist"],
+    "断言强度 lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
+    "断言强度 Lint 摘要": ["Assertion-strength lint summary", "Assertion strength lint"],
+}
+
+FIELD_ALIASES = {
+    "需求类型": ["Requirement type"],
+    "需求来源": ["Requirement source", "Source"],
+    "判定基线": ["Baseline", "Decision baseline"],
+    "落库日期": ["Recorded on", "Recorded date"],
+    "评审人": ["Reviewer"],
+    "评审结论": ["Decision", "Review decision"],
+}
+
+REQUIREMENT_TYPE_ALIASES = {
+    "product": "product",
+    "产品需求": "product",
+    "product requirement": "product",
+    "technical": "technical",
+    "技术需求": "technical",
+    "technical requirement": "technical",
+}
+
+
+def normalize_requirement_type(value: Any) -> str | None:
+    """产品 / 技术需求归一化，中英文都认；认不出返回 None（调用方按非法处理）。"""
+    if value is None:
+        return None
+    key = normalize_text(value).strip().lower()
+    return REQUIREMENT_TYPE_ALIASES.get(key)
+
+
+def field_names(name: str) -> list[str]:
+    return [name] + FIELD_ALIASES.get(name, [])
+
+
+def section_titles(title: str) -> list[str]:
+    return [title] + SECTION_ALIASES.get(title, [])
+
 # gap-analysis 的占位判定：与 qa-gates.GUARDED_SECTIONS 同一口径
 GAP_PLACEHOLDER_LINE = re.compile(r"^(无|暂无|没有|N/?A|NA|None|-{1,3}|—|TBD|待补|待定|/)$", re.I)
 GAP_REASON_SIGNAL = re.compile(r"因为|原因|理由|已确认|见 |参见|详见|\[.+\]\(.+\)|批准|waive|豁免")
 
 
 def parse_field(text: str, name: str) -> str | None:
-    """取 `- <name>：<value>` 形式的单值字段（支持全角/半角冒号）。"""
-    m = re.search(rf"^[\s>*\-]*{re.escape(name)}\s*[:：]\s*(.+?)\s*$", text, re.MULTILINE)
-    return m.group(1).strip() if m else None
+    """取 `- <name>：<value>` 形式的单值字段（全角/半角冒号，中英文字段名都认）。"""
+    for candidate in field_names(name):
+        m = re.search(rf"^[\s>*\-]*{re.escape(candidate)}\s*[:：]\s*(.+?)\s*$", text, re.MULTILINE)
+        if m:
+            return m.group(1).strip()
+    return None
 
 
 def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
@@ -1648,9 +1706,10 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
                 f"{rel_display(path)} is missing 需求类型 — 必须先确认是「产品需求」还是「技术需求」"
                 "（判不出来要问需求方，不许猜），两类走不同的比对模板"
             )
-        elif req_type not in REQUIREMENT_TYPES:
+        elif normalize_requirement_type(req_type) is None:
             errors.append(
-                f"{rel_display(path)} 需求类型 「{req_type}」不合法 — 只能是「产品需求」或「技术需求」"
+                f"{rel_display(path)} 需求类型 「{req_type}」不合法 — 只能是「产品需求」/「技术需求」"
+                "（英文写作 product / technical）"
             )
 
         if baseline is None:
@@ -1677,8 +1736,11 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
             )
             continue
 
-        if req_type in REQUIREMENT_TYPES:
-            expected_dir = (REPO_ROOT / "product" / "prds" / REQUIREMENT_TYPES[req_type]).resolve()
+        kind = normalize_requirement_type(req_type)
+        if kind:
+            expected_dir = (REPO_ROOT / "product" / "prds" / REQUIREMENT_TYPES[
+                "产品需求" if kind == "product" else "技术需求"
+            ]).resolve()
             try:
                 source_path.resolve().relative_to(expected_dir)
             except ValueError:

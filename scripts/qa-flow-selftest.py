@@ -131,25 +131,25 @@ TBD
 - 无
 """
 
-SCOPE_GOOD = """# selftest 范围
+SCOPE_GOOD = """# selftest scope
 
-- 需求类型：产品需求
-- 需求来源：product/prds/product/flowselftest.md
-- 判定基线：PRD「验收标准」章节的 AC 条款
+- Requirement type: product
+- Requirement source: product/prds/product/flowselftest.md
+- Baseline: the AC clauses in the PRD's acceptance-criteria section
 
-## 差异清单
-- AC-001 新增开关 X，开=推送，关=不推送
-- AC-002 阈值输入框，范围 1-720
+## Gap list
+- AC-001 adds switch X: on = push, off = no push
+- AC-002 adds a threshold input, range 1-720
 
-## 硬约束
-- [[CON-combo]] 开关关闭时阈值不生效
+## Hard constraints
+- [[CON-combo]] the threshold does not apply while the switch is off
 
-## 风险
-- AC-001 开关与 AC-002 阈值的组合态需求未定义，存在行为歧义
-- 阈值上界 720 的越界处理需前后端一致
+## Risks
+- AC-001 and AC-002 interact: the combined state is undefined in the requirement, so behavior is ambiguous
+- The 720 upper bound needs consistent handling on both sides
 
-## 待确认项
-- 暂无：PRD 已明确两项，评审无遗留问题（见上游 PRD 评审记录）
+## Open questions
+- none: the PRD defines both clauses and the upstream review left nothing open
 """
 
 ENUM_DOC = """# selftest 枚举
