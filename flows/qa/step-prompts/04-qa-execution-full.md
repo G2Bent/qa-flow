@@ -1,161 +1,179 @@
 # Step Prompt — qa-execution (full profile)
 
-目标：按 `full` profile 执行当前 feature 的正式 QA 自动化验证。
+Goal: execute this feature's formal QA automation verification under the `full` profile.
 
-## §0 失败分类的第一性原则：以用例设计为真值
+## §0 First principle of failure classification: the case design is the source of truth
 
-**判定失败根因前先确认**：测试断言的是 **catalog / 用例设计真值**，不是接口 / 前端实现现状。
+**Before judging a root cause, confirm** the test asserts the **catalog / case-design truth**, not the current
+state of the API or frontend.
 
-- 用例失败（实现 ≠ catalog）= 真 bug，归 `bug_sentinel` 或 `assertion_failure`
-- 不要因为"FE 现在就这样"就把失败改归 `test_infra` 或建议放宽断言——那是把实现升格为真值，违反 §0
-- 失败摘要里 `Bug 描述` 必须写 "<catalog 期望> vs <实际渲染/返回>"，不是 "<test 期望> vs <前端实现现状>"——前者是事实，后者是模糊措辞
+- a failing case (implementation ≠ catalog) is a real bug, classed `bug_sentinel` or `assertion_failure`
+- do not reclassify a failure as `test_infra` or propose weakening the assertion because "this is how the FE
+  behaves today" — that promotes the implementation to truth and violates §0
+- the failure summary's `Bug description` must read "<catalog expectation> vs <what was rendered/returned>",
+  not "<test expectation> vs <current frontend behavior>" — the former is a fact, the latter is vagueness
 
-完整规则见 [`.agents/skills/qa-skill/references/catalog-management.md` §0](../../../.agents/skills/qa-skill/references/catalog-management.md)。
+Full rules in [`.agents/skills/qa-skill/references/catalog-management.md` §0](../../../.agents/skills/qa-skill/references/catalog-management.md).
 
-**本规则优先于下方 §失败摘要规范**——分类时遇到歧义，回到 §0：catalog 真值是裁判。
+**This rule outranks the failure-summary rules below** — when classification is ambiguous, return to §0: the
+catalog truth is the judge.
 
-## 权威规则（本 prompt 不复述，冲突以下列为准）
+## Authoritative rules (not repeated here; on conflict these win)
 
 - `.agents/skills/qa-skill/SKILL.md`
-  - §QA Gate、§脚本入口、§默认执行 Profile、§强约束（close-gate 清单）。
+  - §QA Gate, §script entry points, §default execution profiles, §hard constraints (the close-gate list).
 - `.agents/skills/qa-skill/sub-skills/qa-execution/SKILL.md`
-  - 执行细节、结果落盘与 execution report 章节结构。
+  - execution detail, result persistence and the execution report section structure.
 - `.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md`
-  - 可视化 HTML 报告：result.md 数据契约、生成、报告发布、自检（配套骨架 `templates/result-template.md`）。
+  - the visual HTML report: the result.md data contract, generation, publishing, self-check (with `templates/result-template.md` as the skeleton).
 
-## 必读前置
+## Required reading
 
 1. `01-qa-execution-design/result.md`
 2. `02-qa-execution-review/result.md`
 3. `03-qa-automation/result.md`
 
-## 本步流程约束
+## Process constraints for this step
 
-1. 使用 `qa-execution` sub-skill。
-2. 进入 QA 动作前输出 `QA Gate`。
-3. 运行：`scripts/qa.sh enter <feature_slug> execution`
-4. 默认按 `full` profile 执行；`quick` 只能作为中间反馈，不能作为 close gate 依据。
-5. 若自动化资产、manifest 或前序 review 结论不完整，不得伪装成已完成执行。
-6. **执行顺序**（本步独有的执行约束，不在 SKILL.md 中重复）：
-   - 先运行 HTTPRunner：`hrp pytest tests/integration/<domain>/` —— 不依赖浏览器，只需后端可用
-   - 再运行 Playwright：`npx playwright test` —— 依赖前端 + 浏览器
-   - **再运行 Lighthouse**（full profile 必跑；权威规则见 [`performance-monitoring.md`](../../../.agents/skills/qa-skill/references/core/performance-monitoring.md)）：
+1. use the `qa-execution` sub-skill.
+2. output the `QA Gate` before any QA action.
+3. run `scripts/qa.sh enter <feature_slug> execution`.
+4. execute the `full` profile by default; `quick` is intermediate feedback only and never the basis for a close gate.
+5. when the automation assets, the manifest or the prior review verdict are incomplete, never pretend execution is done.
+6. **Execution order** (specific to this step, not repeated in SKILL.md):
+   - run HTTPRunner first: `hrp pytest tests/integration/<domain>/` — no browser needed, only a working backend
+   - then Playwright: `npx playwright test` — needs the frontend plus a browser
+   - **then Lighthouse** (mandatory in the full profile; authoritative rules in [`performance-monitoring.md`](../../../.agents/skills/qa-skill/references/core/performance-monitoring.md)):
      - `cd tests/performance/lighthouse && LH_FEATURE=<feature_slug> npm run audit`
-     - 若 `LH_FEATURE` 过滤后 0 个页面，说明该 feature 还没在 `pages.<feature_slug>.ts` 登记——优先补登记；确认无需 audit 则在 result.md 加 `LH_OPT_OUT: <理由>` 标记
-     - lighthouse 失败不立即中止，必须把结果（含失败明细）收口到 result.md 的 §Lighthouse 性能监控 子节
-   - HTTPRunner / Playwright / Lighthouse 三个阶段的结果合并进同一份 result.md
-   - 若 HTTPRunner 环境变量缺失，先运行 `npx tsx tests/e2e/scripts/generate-httprunner-env.ts`
-7. 把执行范围、执行结果（HTTPRunner + Playwright + Lighthouse 分别列出）、**失败摘要（按下方 §失败摘要规范结构化）**、§Lighthouse 性能监控 子节和 blocker 写入当前 step 的 `result.md`。
-8. **写可视化 HTML 报告的数据源小节（强制）**：result.md 除上述内容外，还必须包含 5 个 HTML 数据源小节——**格式、人话规则、对账公式的单一事实源是 [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §3，骨架直接复制 [`result-template.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/templates/result-template.md) 填空**。本步只列清单与对账要点：
-   - `## 本轮关键发现` — `[bug]/[risk]/[fixed]/[info]` bullets，端到端人话
-   - `## 通过率按优先级聚合` — P0/P1/P2 × 总数/passed/failed/skipped，本轮 catalog case 维度
-   - `## 失败详情` — 按 spec 分组 6 列表；**总行数 = PW failed 数**；每行截图可按 Case ID 匹配
-   - `## 接口自动化失败详情` — 按类别分组 5 列表；rt 超阈条目不重复列；**总行数 = HR failed 数 − rt 超阈条数**
-   - `## Skip 详情` — 按功能模块分组 3 列表；**合计 = PW skipped 数**
-   - 对账不一致时报告渲染橙色警告 = 本步未完成；`## 本轮变更 / 测试执行结果 / 失败摘要 / 未执行说明` 仍必备但不渲染成独立模块（渲染顺序见 reference §2）。
-9. **生成 + 上传可视化 HTML 报告（强制，`qa.sh complete` 之前）**：完整流程见 [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §4-§5，两条命令收口：
+     - when `LH_FEATURE` filters down to zero pages, the feature is not registered in `pages.<feature_slug>.ts` — register it first; if no audit is truly needed, add an `LH_OPT_OUT: <reason>` marker to result.md
+     - a Lighthouse failure does not abort immediately; its result (including the failure detail) must land in the §Lighthouse performance monitoring subsection of result.md
+   - merge the HTTPRunner / Playwright / Lighthouse results into one result.md
+   - when HTTPRunner environment variables are missing, first run `npx tsx tests/e2e/scripts/generate-httprunner-env.ts`
+7. write the execution scope, the results (HTTPRunner + Playwright + Lighthouse listed separately), the **failure summary (structured per the rules below)**, the §Lighthouse performance monitoring subsection and any blocker into the step's `result.md`.
+8. **Write the visual HTML report data-source sections (mandatory)**: beyond the above, result.md must contain the five HTML data-source sections — **the format, plain-language rules and reconciliation formulas have a single source of truth in [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §3; copy the skeleton from [`result-template.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/templates/result-template.md) and fill it in**. This step only lists them and the reconciliation points:
+   - `## Key findings this round` — `[bug]/[risk]/[fixed]/[info]` bullets, plain end-to-end language
+   - `## Pass rate by priority` — P0/P1/P2 × total/passed/failed/skipped, in this round's catalog case dimension
+   - `## Failure detail` — grouped by spec, 6 columns; **row count = the PW failed count**; each row's screenshot matches by Case ID
+   - `## API automation failure detail` — grouped by class, 5 columns; rt-over-threshold items are not repeated; **row count = HR failed count − rt over-threshold count**
+   - `## Skip detail` — grouped by functional module, 3 columns; **total = the PW skipped count**
+   - a reconciliation mismatch renders an orange warning in the report = this step is not finished; `## Changes this round / Test results / Failure summary / Not-executed notes` stay mandatory but do not render as separate modules (render order in reference §2).
+9. **Generate and publish the visual HTML report (mandatory, before `qa.sh complete`)**: the full flow is in [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §4–§5; two commands close it out:
 
    ```bash
    python3 scripts/qa-html-report.py <feature_slug> --date <YYYY-MM-DD>
-   # 然后按你项目的发布方式把该 HTML 传到一个可访问 URL（对象存储 / 制品库 / wiki 直链均可）
+   # then publish that HTML to a reachable URL in whatever way your project uses
+   # (object storage, artifact store, a wiki link on the intranet are all fine)
    ```
 
-   发布后的 URL（curl 验证 200）写进 result.md 顶部"可视化报告"一行；URL 文件名必须与本地报告同名。`QA_REPORT_UPLOAD=off` 时该层跳过，`optional`（默认）可写 `UPLOAD_BLOCKED: <原因>`，`required` 不接受跳过。注意 Lighthouse 会清空 `test-results/`——先备份截图再恢复，或先生成报告再跑 Lighthouse 后重生成。
-10. 完成后运行：`scripts/qa.sh complete <feature_slug> execution --artifact <path> --manifest <path> --profile full`。`--artifact` 至少包含 `result.md`；可把生成的 HTML 报告一并作为额外 `--artifact` 传入。
+   Write the published URL (verified by `curl` returning 200) into the "visual report" line at the top of
+   result.md; the URL's file name must match the local report. With `QA_REPORT_UPLOAD=off` this layer is skipped;
+   `optional` (the default) may write `UPLOAD_BLOCKED: <reason>`; `required` accepts no skip. Note that Lighthouse
+   clears `test-results/` — back the screenshots up first and restore them, or generate the report before the
+   Lighthouse run and regenerate afterwards.
+10. when done, run `scripts/qa.sh complete <feature_slug> execution --artifact <path> --manifest <path> --profile full`. `--artifact` includes at least `result.md`; the generated HTML report may be passed as an additional `--artifact`.
 
-## §Lighthouse 性能监控 子节模板（强制，full profile 必填）
+## The §Lighthouse performance monitoring subsection (mandatory in the full profile)
 
-result.md 必须包含一段 §Lighthouse 性能监控，作为 close-gate `[CLOSE-GATE-11]` 的唯一识别信号（grep `## §Lighthouse`）。最小结构：
+result.md must carry a §Lighthouse performance monitoring section as the single recognition signal for close gate
+`[CLOSE-GATE-11]` (it greps for `## §Lighthouse`). Minimum structure:
 
 ```markdown
-## §Lighthouse 性能监控
+## §Lighthouse performance monitoring
 
-- 阈值：LCP ≤ 2500ms / TBT ≤ 200ms / CLS ≤ 0.1（median of 3 runs）
-- 完整报告：`tests/performance/lighthouse/reports/<ts>.md`
+- Thresholds: LCP <= 2500ms / TBT <= 200ms / CLS <= 0.1 (median of 3 runs)
+- Full report: `tests/performance/lighthouse/reports/<ts>.md`
 
-| 页面 | LCP (median) | INP·TBT (median) | CLS (median) | 总结果 |
+| Page | LCP (median) | INP·TBT (median) | CLS (median) | Verdict |
 | --- | --- | --- | --- | --- |
-| <page-name> | ✅ <ms> | ❌ <ms> | ✅ <value> | ❌ FAIL |
+| <page-name> | PASS <ms> | FAIL <ms> | PASS <value> | FAIL |
 
-失败明细已并入下方 §失败摘要 的 `bug_sentinel` / `assertion_failure` 子表。
+Failure detail is merged into the `bug_sentinel` / `assertion_failure` sub-tables of the failure summary below.
 ```
 
-**LH_OPT_OUT 替代写法**（feature 还没有 pages 登记 + 确认本轮不需要 audit 时）：
+**The LH_OPT_OUT alternative** (when the feature has no pages registered and no audit is needed this round):
 
 ```markdown
-## §Lighthouse 性能监控
+## §Lighthouse performance monitoring
 
-LH_OPT_OUT: <理由 — 例：本 feature 只有后端 API，无独立 web 页面；跟踪 ticket TODO-XXX 计划在 frontend 接入后补登记>
+LH_OPT_OUT: <reason — e.g. this feature is backend API only with no standalone web page; tracking ticket TODO-XXX plans registration once the frontend lands>
 ```
 
-LH_OPT_OUT 不是默认路径——只有在确认无 user-visible 页面时才使用，且必须写明理由 + 后续登记计划。
+LH_OPT_OUT is not the default path — use it only after confirming there is no user-visible page, and always state
+the reason plus the plan to register later.
 
-## 失败摘要规范（强制，本步 result.md 输出格式）
+## Failure summary rules (mandatory result.md format for this step)
 
-仅列"失败 test 名"远远不够。Step 05 / 06 / close-gate 都需要从本步 result.md 直接判断每条失败的**根因分类**和**具体 Bug 描述**，不再回去重读日志或 spec 源码。本步必须按下面的结构化格式输出。
+Listing "the names of failing tests" is far from enough. Steps 05 / 06 and the close gate all need to judge each
+failure's **root-cause class** and **concrete bug description** straight from this result.md, without re-reading
+logs or spec source. So this step must output the structure below.
 
-### 1. 根因分类取值集合（强制 5 类，互斥）
+### 1. Root-cause classes (exactly five, mutually exclusive)
 
-| 分类 | 含义 | 处理路径 |
+| Class | Meaning | Handling path |
 | --- | --- | --- |
-| `bug_sentinel` | PRD 要求 + FE/BE 未实现，运行后**预期红**。manifest 中已标 `bug` tag。catalog 已声明期望值，FE/BE 接通后该测试自动转绿。 | 等待 BE/FE 修；不属于 Step 05 测试代码修复范畴 |
-| `cascade` | 同根因下游失败，修根因测试后联动转绿。**必须显式指出根因 Case ID**。 | Step 05 修根因后整组转绿 |
-| `assertion_failure` | 真断言失败（数据不符 / locator 不命中 / 期望值与实际渲染偏差）。 | Step 05 修 product 代码（默认）或修测试（次优） |
-| `test_infra_issue` | flaky / 并发抖动 / dev server 超时 / cleanup 残留等基础设施问题，**不是产品 bug**。 | Step 05 单独串行重跑确认；非真实缺陷 |
-| `data_insufficient` | catalog 缺真实数据导致断言无法可靠验证。manifest 已标 `data_insufficient`。 | 上游补 catalog；本轮验证结果不可靠 |
+| `bug_sentinel` | the PRD requires it, FE/BE has not implemented it, so it **fails as expected**. Tagged `bug` in the manifest. The catalog already declares the expectation, so the test turns green automatically once FE/BE lands. | wait for the BE/FE fix; outside step 05's test-code repair |
+| `cascade` | downstream failures with the same root cause; they turn green once the root is fixed. **The root-case id must be named explicitly.** | step 05 fixes the root and the group turns green |
+| `assertion_failure` | a genuine assertion failure (data mismatch / locator miss / expected value vs actual render). | step 05 fixes product code (default) or the test (second best) |
+| `test_infra_issue` | flakiness, concurrency jitter, dev-server timeout, cleanup residue and similar infrastructure problems, **not product bugs**. | step 05 reruns serially in isolation to confirm; not a real defect |
+| `data_insufficient` | the catalog lacks real data, so the assertion cannot verify reliably. Marked `data_insufficient` in the manifest. | upstream adds to the catalog; this round's result is unreliable |
 
-> 与 Step 06 release-decision 分类（`backend_not_implemented` / `frontend_not_implemented` / `missing_test_data` / `dependency_not_integrated` / `connector_limitation` / `assertion_failure` / `test_infra_issue`）的关系：本步分类是**执行视角根因**，Step 06 在生成 Bug 清单时按发布决策视角重映射。本步 `bug_sentinel` 通常映射到 Step 06 的 `backend_not_implemented` / `frontend_not_implemented` / `dependency_not_integrated` 之一。
+> Relationship with step 06's release-decision classes (`backend_not_implemented` / `frontend_not_implemented` /
+> `missing_test_data` / `dependency_not_integrated` / `connector_limitation` / `assertion_failure` /
+> `test_infra_issue`): this step's classes are **execution-view root causes**, and step 06 remaps them into the
+> release-decision view when building the bug list. A `bug_sentinel` here usually maps to one of
+> `backend_not_implemented` / `frontend_not_implemented` / `dependency_not_integrated` in step 06.
 
-### 2. 失败摘要表格（每行字段全填）
+### 2. Failure summary tables (every field in every row filled)
 
 ```markdown
-### 失败的 Playwright test（共 N 条，按根因分类分组）
+### Failing Playwright tests (N total, grouped by root cause)
 
-#### bug_sentinel（K 条）
+#### bug_sentinel (K)
 
-| 测试名 | Case ID | 文件:行 | Bug 描述 | 阻塞链 |
+| Test | Case ID | File:line | Bug description | Blocking chain |
 | --- | --- | --- | --- | --- |
-| `<test title>` | `TC-XXX-NNN` | `path/to/spec.ts:LL` | <具体 FE / BE / schema / 集成层偏差，含组件名 / schema 字段 / 文件路径> | <BE/FE/数据准备> |
+| `<test title>` | `TC-XXX-NNN` | `path/to/spec.ts:LL` | <the concrete FE / BE / schema / integration divergence, naming the component, schema field or file path> | <BE/FE/data preparation> |
 
-#### cascade（K 条）
+#### cascade (K)
 
-| 测试名 | Case ID | 根因 Case ID | 文件:行 | 备注 |
-| --- | --- | --- | --- | --- |
-
-#### assertion_failure（K 条）
-
-| 测试名 | Case ID | 文件:行 | Bug 描述（实际值 vs 期望值 + 怀疑根因） | 建议修复方向 |
+| Test | Case ID | Root case ID | File:line | Note |
 | --- | --- | --- | --- | --- |
 
-#### test_infra_issue（K 条）
+#### assertion_failure (K)
 
-| 测试名 | Case ID | 文件:行 | 抖动现象 | 验证手段（如串行重跑） |
+| Test | Case ID | File:line | Bug description (actual vs expected + suspected cause) | Suggested fix direction |
 | --- | --- | --- | --- | --- |
 
-#### data_insufficient（K 条）
+#### test_infra_issue (K)
 
-| 测试名 | Case ID | 文件:行 | 缺失的 catalog 字段 / seed key | 状态 |
+| Test | Case ID | File:line | Jitter symptom | Verification (e.g. a serial rerun) |
 | --- | --- | --- | --- | --- |
 
-### 失败的 HTTPRunner step（共 N 条）
+#### data_insufficient (K)
 
-| YAML 路径 | step name | Case ID | 失败 validator | 实际值 vs 期望值 | 根因分类 | Bug 描述 |
+| Test | Case ID | File:line | Missing catalog field / seed key | Status |
+| --- | --- | --- | --- | --- |
+
+### Failing HTTPRunner steps (N total)
+
+| YAML path | step name | Case ID | Failing validator | Actual vs expected | Root-cause class | Bug description |
 | --- | --- | --- | --- | --- | --- | --- |
 ```
 
-### 3. Bug 描述硬性写法要求
+### 3. Hard rules for the bug description
 
-`Bug 描述` 一列**禁止**只写"渲染失败"、"未通过"、"selector 不命中"等模糊措辞。必须明确以下任一组：
+The `Bug description` column may **not** hold vague wording such as "render failed", "did not pass" or "selector
+mismatch". It must state one of these groups:
 
-- **FE 缺失**：`<组件名> 未接入 <Shell/容器名>` / `<组件名> 不存在 <DOM 元素>`，例如：`ShopperPreviewAction 组件存在但未接入 OrderDetailShell.tsx`
-- **BE 缺失**：接口 `<Type> schema` 不暴露 `<field>`，例如：`notes 列表接口不暴露 tagCount`
-- **集成缺失**：`<上游能力> 未接入 / connector 不支持 <field/filter>`
-- **行为偏差**：`<操作> 期望 <X> 实际 <Y>`，例如：`bare digits 搜索期望命中 1 条，实际接口强制要求前缀匹配，返回 0 命中`
-- **断言偏差**：`<字段> 期望 <catalog 真值> 实际 <接口返回值>`，并指出偏差源（catalog 待更新 / 接口漂移 / 前端渲染逻辑变化）
+- **missing FE**: `<component> is not wired into <shell/container>` / `<component> is not creating <DOM element>`, e.g. `the ShopperPreviewAction component exists but is not wired into OrderDetailShell.tsx`
+- **missing BE**: the `<Type> schema` does not expose `<field>`, e.g. `the notes list API does not expose tagCount`
+- **missing integration**: `<upstream capability> is not integrated / the connector does not support <field/filter>`
+- **behavior divergence**: `<action> expected <X>, actual <Y>`, e.g. `bare-digit search expected 1 hit; the API forces prefix matching and returns 0`
+- **assertion divergence**: `<field> expected <catalog truth>, actual <API value>`, naming the source (catalog to be updated / API drift / frontend rendering logic changed)
 
-### 4. Step 05 增量重跑指引（基于上述分组）
+### 4. Step 05 incremental rerun guide (based on the groups above)
 
-result.md 必须额外输出一段 `Step 05 增量重跑指引`，按 spec 路径分组，标注每条失败属于哪一类：
+result.md must also output a `Step 05 incremental rerun guide`, grouped by spec path and labelling each failure:
 
 ```
 spec: order-detail-customer.spec.ts        bug_sentinel: CC-003     test_infra: CC-001 / CC-006
@@ -163,69 +181,70 @@ spec: order-detail-multi-piece.spec.ts     bug_sentinel: MP-002 / MP-003   casca
 ...
 ```
 
-Step 05 的 `scripts/qa.sh rerun-failed <feature_slug>` 据此判断：
-- `bug_sentinel` / `cascade`：等 product 代码修复后转绿，本身不重跑
-- `test_infra_issue`：单独串行（`--workers=1`）重跑确认
-- `assertion_failure`：Step 05 修代码后 `--last-failed` 验证
+Step 05's `scripts/qa.sh rerun-failed <feature_slug>` uses it to decide:
+- `bug_sentinel` / `cascade`: turn green once the product code is fixed; not rerun by themselves
+- `test_infra_issue`: rerun serially in isolation (`--workers=1`) to confirm
+- `assertion_failure`: after step 05's fix, verify with `--last-failed`
 
-### 5. 失败摘要的硬性禁令
+### 5. Hard bans for the failure summary
 
-- ❌ 仅给"失败 test 名 + 文件路径"，无 Bug 描述
-- ❌ Bug 描述写"未通过"、"渲染失败"、"网络错误"等模糊措辞
-- ❌ 不区分 `bug_sentinel` 与 `assertion_failure`——这两类的处理路径完全不同
-- ❌ `cascade` 不指明根因 Case ID
-- ❌ 把所有失败堆在一个表里不分类——这会让 Step 05 / 06 失去定位能力
+- only "failing test names + file paths" with no bug description
+- vague wording in a bug description ("did not pass", "render failed", "network error")
+- failing to separate `bug_sentinel` from `assertion_failure` — their handling paths differ completely
+- a `cascade` without the root case id
+- dumping every failure into one table without classes — that destroys step 05 / 06's ability to locate anything
 
 ---
 
-## Step 04 完成前自检 Checklist（强制，缺一不可）
+## Pre-completion self-check for step 04 (mandatory, all items required)
 
-在运行 `scripts/qa.sh complete <feature> execution ...` 之前，逐项 grep 自查 result.md。任一项缺失都视为本步骤未完成，应回到对应阶段补跑或补节。
+Before `scripts/qa.sh complete <feature> execution ...`, grep result.md item by item. Any missing item means the
+step is unfinished; go back to the matching stage and rerun or add the section.
 
-### 三阶段执行落地
+### The three execution stages landed
 
-- [ ] **HTTPRunner 已跑完**
-  - result.md 含 `## 测试执行结果` 子节（HR 总数 / pass / fail / skip）
-- [ ] **Playwright 已跑完**
-  - result.md 含 `## 测试执行结果` 子节（PW 总数 / pass / fail / skip / 运行时长）
-- [ ] **Lighthouse 已跑完**（`full` profile 强制；除非 `tests/performance/lighthouse/pages.<feature>.ts` 不存在并写明 `LH_OPT_OUT: <理由>`）
-  - **result.md 必须含 `## §Lighthouse 性能监控` 子节**（CG-11 唯一 grep 信号）
-  - 必须列出每页 LCP / INP·TBT / CLS 的 median + 阈值对比 + 总结果
-  - 必须给出完整报告路径（`tests/performance/lighthouse/reports/<ts>.md`）
+- [ ] **HTTPRunner ran**
+  - result.md carries a `## Test results` subsection (HR total / pass / fail / skip)
+- [ ] **Playwright ran**
+  - result.md carries a `## Test results` subsection (PW total / pass / fail / skip / duration)
+- [ ] **Lighthouse ran** (mandatory in `full`, unless `tests/performance/lighthouse/pages.<feature>.ts` does not exist and `LH_OPT_OUT: <reason>` is stated)
+  - **result.md must carry a `## §Lighthouse performance monitoring` subsection** (the only CG-11 grep signal)
+  - each page's LCP / INP·TBT / CLS median, its comparison against the thresholds and the overall verdict
+  - the full report path (`tests/performance/lighthouse/reports/<ts>.md`)
 
-### Response Time 数据落地（HTTPRunner）
+### Response time data landed (HTTPRunner)
 
-- [ ] **HR rt 数据已从 `tests/integration/logs/*.run.log` 解析**
-  - 每个 step 的 `response_time(ms): XXX ms` 必须被提取
-  - 每个 `${rt($response)}` 断言的 pass/fail 必须被统计
-  - **result.md 必须含 `## §HTTPRunner Response Time` 子节**，至少包含：
-    - 采样规模（含 rt 数据的 step 数 / rt 断言 pass / rt 断言 fail / 无 rt 断言）
-    - 分布统计（p50 / p95 / p99 / max / min / avg）
-    - **rt 断言 FAIL 完整清单**（step name + rt 值 + 超阈程度）
-    - **Top N 最慢 step 清单**（含未显式断言 rt 的，标注断言状态）
-  - **rt 断言 FAIL 清单必须落成 `### rt 超阈接口清单` 5 列表**（行数 = rt fail 数；无超阈写"本轮无 rt 超阈接口"），接口写明 method + 路径 + operation——格式见 [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §3.5。
+- [ ] **HR rt data parsed from `tests/integration/logs/*.run.log`**
+  - every step's `response_time(ms): XXX ms` extracted
+  - the pass/fail of every `${rt($response)}` assertion counted
+  - **result.md must carry a `## §HTTPRunner Response Time` subsection** with at least:
+    - sample size (steps with rt data / rt assertions passed / failed / steps without an rt assertion)
+    - distribution (p50 / p95 / p99 / max / min / avg)
+    - **the complete list of rt assertion failures** (step name + rt value + how far over)
+    - **the top N slowest steps** (including those without an explicit rt assertion, labelled as such)
+  - **the rt failure list lands as a `### rt over-threshold endpoints` 5-column table** (row count = the rt fail count; with none, write "no endpoint over threshold this round"), naming method + path + operation — format in [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §3.5.
 
-### 失败摘要落地
+### Failure summary landed
 
-- [ ] **PW 失败按类别分组**：FE_NI / BE_NI / data_insufficient / bug_sentinel / real bug / timing flake / cascade
-- [ ] **HR 失败按类别分组**：assertion_failure / drift / BE_NI / connection / rt 超阈
-- [ ] **每个 fail 都有 Bug 描述**（不接受"未通过"等模糊措辞）
-- [ ] **Step 05 增量重跑指引**已按 spec 路径分组输出
+- [ ] **PW failures grouped by class**: FE_NI / BE_NI / data_insufficient / bug_sentinel / real bug / timing flake / cascade
+- [ ] **HR failures grouped by class**: assertion_failure / drift / BE_NI / connection / rt over threshold
+- [ ] **every failure has a bug description** (no vague wording)
+- [ ] **the step 05 incremental rerun guide is output, grouped by spec path**
 
-### 可视化 HTML 报告落地（详细自检见 [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §6，close-gate [CLOSE-GATE-12] 机械拦截）
+### Visual HTML report landed (detailed self-check in [`html-report.md`](../../../.agents/skills/qa-skill/sub-skills/qa-execution/references/html-report.md) §6; close gate [CLOSE-GATE-12] enforces it mechanically)
 
-- [ ] **result.md 含 5 个 HTML 数据源小节**：本轮关键发现 / 通过率按优先级聚合 / 失败详情 / 接口自动化失败详情 / Skip 详情（格式按 reference §3，骨架用 result-template.md）
-- [ ] **HTML 已由 `scripts/qa-html-report.py` 生成**（不手搓），无橙色"条数对账不一致"警告、无"无截图"占位
-- [ ] **HTML 已 报告发布**，download_url curl 验证 200 并回写 result.md 顶部"可视化报告"一行（失败留 `UPLOAD_BLOCKED: <原因>`）
+- [ ] **result.md carries the five HTML data-source sections**: key findings this round / pass rate by priority / failure detail / API automation failure detail / skip detail (format per reference §3, skeleton from result-template.md)
+- [ ] **the HTML was generated by `scripts/qa-html-report.py`** (never by hand), with no orange "row-count reconciliation mismatch" warning and no "no screenshot" placeholder
+- [ ] **the HTML was published**, the download URL returned 200 on curl, and the "visual report" line at the top of result.md was updated (on failure write `UPLOAD_BLOCKED: <reason>`)
 
-### grep 自检命令
+### The grep self-check
 
 ```bash
-# 一行命令 self-check 必备 grep 信号都在
-grep -cE '^## (执行 Profile|本轮关键发现|通过率按优先级聚合|失败详情|接口自动化失败详情|Skip 详情|测试执行结果|§Lighthouse 性能监控|§HTTPRunner Response Time)' \
+# one command proves the required grep signals are present
+grep -cE '^## (Execution profile|Key findings this round|Pass rate by priority|Failure detail|API automation failure detail|Skip detail|Test results|§Lighthouse performance monitoring|§HTTPRunner Response Time)' \
   tests/qa/reports/<feature>/<date>/result.md
-# 应返回 ≥9（其中 ## 测试执行结果 可能重复出现给 HR + PW 各一次；失败详情 与 接口自动化失败详情 各计一次）
+# should return >= 9 (Test results may appear twice, once for HR and once for PW; failure detail and API automation failure detail count once each)
 
-# HTML 报告已生成（应返回 1）
+# the HTML report exists (should return 1)
 ls tests/qa/reports/<feature>/<date>/*-full-qa-report-*.html 2>/dev/null | wc -l
 ```

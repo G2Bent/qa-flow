@@ -1,270 +1,278 @@
 # Step Prompt — qa-fix-until-full-green
 
-## 目标
+## Goal
 
-依据 QA execution 结果修复 **product 代码**（frontend / backend / schema / SDK 接入层），直到 `full` profile 通过。
+Fix the **product code** (frontend / backend / schema / SDK integration) based on the QA execution result, until
+the `full` profile passes.
 
-如果 product 行为正确但 test 写错了（selector 过期、期望值与 PRD 不一致），也修 test —— 但这是**次优选项**。
+When the product behaves correctly and the test is wrong (a stale selector, an expectation that disagrees with the
+PRD), fix the test too — but that is the **second-best option**.
 
-只有在 **3 轮真动过手的修复**都失败后，才允许把该失败点标为 `escalated`。
+Only after **three rounds of real repair** have all failed may a failure point be marked `escalated`.
 
 ---
 
-## 1. 范围显式授权
+## 1. Scope authorization, stated explicitly
 
-### ✓ 本 step 你被授权修改的文件
+### Files you are authorized to change in this step
 
-- `apps/frontend/**`（组件 / hooks / pages / types / styles）
-- `apps/backend/**`（包含 GraphQL schema、resolver、gqlgen 生成代码、osorder SDK 接入层）
+- `apps/frontend/**` (components / hooks / pages / types / styles)
+- `apps/backend/**` (including the GraphQL schema, resolvers, gqlgen generated code, the SDK integration layer)
 - `apps/contracts/**`
-- `tests/**`（Playwright spec / HTTPRunner YAML / fixtures）
-- 相关 manifest / test-data / seed 文件
-- 辅助源码：env 生成脚本、build 配置、dev tooling
+- `tests/**` (Playwright specs / HTTPRunner YAML / fixtures)
+- the related manifest / test-data / seed files
+- supporting source: env generation scripts, build configuration, dev tooling
 
-**模糊情况默认视为允许修改**。如果修改引入了 regression，用后续 Round 撤回或换方法 —— 不要因"可能影响其他地方"就不动手。
+**Ambiguous cases default to allowed.** If a change introduces a regression, revert or change approach in a later
+round — do not refuse to act because "it might affect something else".
 
-### ✗ 显式禁用的行为
+### Explicitly forbidden behavior
 
-- Round 1 不写 diff 直接标 `escalated`
-- 用 "root cause 在 X 所以不在本 step 范围" 类 hedge 语绕过修复
-- 改完 test 不验证 product 语义仍然正确（违反 automation-common-standards R3 弱断言清单）
-- 把 "跨 SDK / 跨 repo / 跨 team" 作为不改的理由
-- **仅改 `tests/` 就 complete** —— complete 前 `git diff --stat HEAD -- apps/` 必须非空（除非所有失败点都证明是 test bug）
+- marking `escalated` in round 1 without writing a diff
+- hedging with "the root cause is in X so it is out of this step's scope"
+- changing a test without re-verifying that the product semantics are still correct (violates the R3 weak-assertion list in automation-common-standards)
+- using "cross-SDK / cross-repo / cross-team" as a reason not to change anything
+- **completing after only touching `tests/`** — before completing, `git diff --stat HEAD -- apps/` must be non-empty (unless every failure point is proven to be a test bug)
 
 ---
 
-## 2. 修复优先级与诊断顺序
+## 2. Repair priority and diagnosis order
 
-### 优先级
+### Priority
 ```
-product 代码修复  >  test 代码修复  >  escalated
+product code fix  >  test code fix  >  escalated
 ```
 
-### 诊断顺序
-遇到 failing test 时按以下顺序问：
+### Diagnosis order
 
-1. **读 test**：它看的 UI 元素 / API 字段 / 行为语义是什么？
-2. **读 PRD + execution design**：这个行为按 PRD 应该存在吗？
-3. **判断故障点**：
+When a test fails, ask in this order:
 
-| 情况 | 应做的修复 |
+1. **read the test**: which UI element / API field / behavior semantics does it check?
+2. **read the PRD and the execution design**: should this behavior exist per the PRD?
+3. **judge the fault point**:
+
+| Situation | What to fix |
 | --- | --- |
-| PRD 要求 + test 写得正确 + product 没实现 | **真 product bug**，修 `apps/` |
-| PRD 要求 + test 写错（selector / 期望值过期） | 修 `tests/`，并在 result.md 说明与 execution design 的对应关系 |
-| PRD 没要求 + test 要求 | test 多余，改 test 或删除 |
-| PRD 要求 + 依赖模块未接入 | product 代码里做 stub / 显式提示 —— **不是 escalate 的理由** |
+| the PRD requires it + the test is correct + the product does not implement it | **a real product bug**, fix `apps/` |
+| the PRD requires it + the test is wrong (stale selector / expectation) | fix `tests/`, and explain in result.md how it maps to the execution design |
+| the PRD does not require it + the test demands it | the test is surplus; change or delete it |
+| the PRD requires it + the dependent module is not integrated | stub it or state it explicitly in product code — **not a reason to escalate** |
 
-### 默认倾向
-80% 的 fail 是 product 问题。遇到一条 fail，第一反应应该是"product 哪里没实现"，而不是"test 哪里写错"。
+### Default bias
+
+80% of failures are product problems. Faced with one, the first reaction should be "what is missing in the
+product", not "what is wrong with the test".
 
 ---
 
-## 2a. Rerun 范围协议（避免每轮全量跑）
+## 2a. Rerun scope protocol (avoid a full run every round)
 
-每个 Round 的验证**必须使用增量重跑**，否则 Step 05 会变成 Step 04 × N 次全量 run 的黑洞。协议由 `scripts/qa.sh rerun-failed` 驱动：
+Every round's verification **must be an incremental rerun**, otherwise step 05 becomes a black hole of step 04 × N
+full runs. The protocol is driven by `scripts/qa.sh rerun-failed`:
 
-### Round 1 / 2 / 3 内（增量）
+### Inside rounds 1 / 2 / 3 (incremental)
 
 ```bash
 scripts/qa.sh rerun-failed <feature_slug>
 ```
 
-脚本会打印标准命令，**只跑上一次失败的 test**：
+The script prints the standard command and **runs only the previously failing tests**:
 
-- Playwright：`cd tests/e2e && npx playwright test --last-failed`
-- HTTPRunner：`hrp pytest <失败的 yaml 路径>`（从最近一次 execution 报告的 failed 行提取）
+- Playwright: `cd tests/e2e && npx playwright test --last-failed`
+- HTTPRunner: `hrp pytest <the failing yaml paths>` (extracted from the failed rows of the latest execution report)
 
-### 最终验证（收尾前恰好一次）
+### Final verification (exactly once, before wrapping up)
 
-所有 Round 结束、即将进入 §6 收尾自检之前，必须**恰好跑一次**完整 full profile：
+When all rounds are done and just before the §6 wrap-up self-check, run one complete full profile **exactly once**:
 
 ```bash
 scripts/qa.sh rerun-failed <feature_slug> --final
 ```
 
-脚本会打印：
+The script prints:
 
 - `hrp pytest tests/integration/<domain>/`
 - `npx playwright test`
 
-这次 full run 的结果才是进入 `qa.sh complete execution --profile full` 的依据。
+Only this full run's result is the basis for `qa.sh complete execution --profile full`.
 
-### 硬性约束
+### Hard constraints
 
-- Round 1/2/3 里**禁止**跑完整 `npx playwright test` 或完整 `hrp pytest tests/integration/<domain>/`
-- 最终 full run **必须且只能一次**；跑完之后不允许再回到 Round 修复（如果 fail 了，重新开一轮 Round 并扣到 escalated 证据里）
-- result.md 的「修复记录」表里，每一行 Round 都必须注明是 `--last-failed` 还是 `--final`
-
----
-
-## 3. 3-Round 熔断规则（严格版）
-
-对同一失败点最多 3 Round。每 Round 定义为：
-
-> **"写一版代码 diff → 运行失败的 test（`--last-failed`，见 §2a） → 记录结果到 result.md"**
-
-### Round 规则
-
-- **Round 1**：必须产生至少 1 个 `apps/` 或 `tests/` 目录下的**实际文件 diff**（非空白 / 非纯注释）。Round 结束必须重跑 test 验证。
-- **Round 2**：必须换**另一种思路**（不同文件、不同抽象层），不能只是 Round 1 的 minor tweak（改行号偏移、换 variable 名等）。Round 结束重跑验证。
-- **Round 3**：最后一次，继续换思路。结束时重跑验证。
-
-### 不算一个 Round 的操作
-
-- 只重跑 test（没改代码）
-- 只改环境变量 / seed 数据（除非 failure 本身就是 data issue）
-- 只加 `waitForSelector` / `await page.waitForTimeout` 这种调时间的修 flaky 动作 —— 这类必须显式声明为 "test-infra 修复" 并说明 product 真相不受影响
-
-### escalated 触发条件
-
-**3 Round 全部 diff 了 + 全部重跑了 + 全部仍失败** → 才可 escalate。
+- inside rounds 1/2/3 **never** run the complete `npx playwright test` or the complete `hrp pytest tests/integration/<domain>/`
+- the final full run **must happen and only once**; after it you may not return to a repair round (if it fails, open a new round and charge the evidence to `escalated`)
+- in result.md's repair log, every round row must state whether it was `--last-failed` or `--final`
 
 ---
 
-## 4. Hedge 语黑名单
+## 3. The three-round circuit breaker (strict form)
 
-result.md 里出现以下短语时，默认视为**偷懒信号**，审阅时直接打回重做：
+At most 3 rounds per failure point. Each round is:
 
-- "root cause 在 backend / frontend / SDK 所以不在本 step 范围"
-- "跨 SDK 边界" / "跨 repo" / "跨 team 协作"
-- "需要 product owner 决定" / "需要独立 PR"
-- "暂不修复" / "待后续 build" / "follow-up 处理"
-- "超出 Round 1 / 本 step budget"
-- "视为技术债" / "文档化 backlog"
+> **"write a code diff → run the failing test (`--last-failed`, see §2a) → record the result in result.md"**
 
-### 允许出现的唯一场景
-**已经提交 3 Round diff 之后**，在某个 escalated 项的"建议人工检查方向"里作为**背景补充说明**。不作为 escalate 的理由。
+### Round rules
+
+- **Round 1**: must produce at least one **real file diff** under `apps/` or `tests/` (not whitespace, not comments only). Rerun the test before the round ends.
+- **Round 2**: must switch to **another approach** (a different file, a different abstraction layer), not a minor tweak of round 1 (line-offset shifts, renaming a variable). Rerun at the end.
+- **Round 3**: the last attempt; switch approach again. Rerun at the end.
+
+### What does not count as a round
+
+- rerunning the test without touching code
+- changing only an environment variable or seed data (unless the failure itself is a data issue)
+- only adding `waitForSelector` / `await page.waitForTimeout` timing fixes for flakiness — those must be declared explicitly as a "test-infra fix" stating that product truth is unaffected
+
+### Escalation trigger
+
+**Three rounds, all with diffs, all rerun, all still failing** → escalation becomes allowed.
 
 ---
 
-## 5. Escalated 证据门槛
+## 4. Hedge-phrase blacklist
 
-每一条 escalated 必须在 result.md 里给出 3 行独立的 diff 尝试：
+These phrases in result.md are treated as **laziness signals** and the work is sent back:
+
+- "the root cause is in the backend / frontend / SDK so it is out of this step's scope"
+- "cross-SDK boundary" / "cross-repo" / "cross-team collaboration"
+- "needs a product owner decision" / "needs a separate PR"
+- "not fixed for now" / "for a later build" / "handled as a follow-up"
+- "beyond round 1 / this step's budget"
+- "treated as technical debt" / "documented in the backlog"
+
+### The only legal use
+**After three round diffs have been submitted**, as **background context** inside an escalated item's "suggested
+direction for human inspection". Never as a reason to escalate.
+
+---
+
+## 5. Escalation evidence threshold
+
+Every escalated item must give three separate diff attempts in result.md:
 
 ```markdown
-| 失败点 | 轮次 | 修复内容 | 结果 |
+| Failure point | Round | Fix content | Result |
 | --- | --- | --- | --- |
-| TC-XXX | 1 | `apps/frontend/src/a.tsx:L42-L58` 改 X | 仍失败：<具体错误> |
-| TC-XXX | 2 | `apps/backend/internal/.../b.go:L100-L110` 换方法 Y | 仍失败：<具体错误> |
-| TC-XXX | 3 | `apps/backend/schema.graphql:L5` 最后尝试 Z | 仍失败 → escalated |
+| TC-XXX | 1 | `apps/frontend/src/a.tsx:L42-L58` change X | still failing: <concrete error> |
+| TC-XXX | 2 | `apps/backend/internal/.../b.go:L100-L110` switch to approach Y | still failing: <concrete error> |
+| TC-XXX | 3 | `apps/backend/schema.graphql:L5` last attempt Z | still failing -> escalated |
 ```
 
-### 硬性要求
+### Hard requirements
 
-- 每 Row `修复内容` 必须含**具体文件路径**和**改动描述**
-- 空 Row、"无法修复"、"超出范围"、"需要评估" 都**不是合法 Row**
-- 3 Row 中**至少 2 Row** 必须动 `apps/` 代码（真 product bug 不能全靠 test 改绕）
+- each row's `Fix content` must name **a concrete file path** and describe the change
+- empty rows, "cannot fix", "out of scope", "needs assessment" are **not legal rows**
+- **at least 2 of the 3 rows** must touch `apps/` code (a real product bug cannot be dodged entirely through test changes)
 
 ---
 
-## 6. 收尾自检（Terminal validation）
+## 6. Wrap-up self-check (terminal validation)
 
-写"最终状态"之前，必须在 result.md 里贴出以下内容。如果不贴或不满足判定规则，不允许 complete。
+Before writing the "final state", paste the following into result.md. Without it, or if it fails a rule, completing is refused.
 
-### 6.0 Final full run 记录（§2a 强制）
+### 6.0 The final full run record (§2a mandatory)
 
-贴出 `scripts/qa.sh rerun-failed <feature_slug> --final` 实际执行的两条命令及其结果摘要：
+Paste the two commands run by `scripts/qa.sh rerun-failed <feature_slug> --final` and their result summaries:
 
 ```markdown
-| 阶段 | 命令 | 结果 |
+| Stage | Command | Result |
 | --- | --- | --- |
 | HTTPRunner (final) | `hrp pytest tests/integration/<domain>/` | pass N/M, failed K |
 | Playwright (final) | `npx playwright test` | passed N, failed K |
 ```
 
-判定规则：
-- **缺少 final 段** → 不允许 complete，必须补跑一次 `--final`
-- final 之后又有 Round 修复 → 必须再跑一次 final，**不允许用之前的 final 结果结案**
+Rules:
+- **a missing final section** → completing is refused; run `--final` once
+- a repair round after the final run → run final again; **an earlier final result may not close the work**
 
-### 6.1 `git diff --stat` 输出
+### 6.1 The `git diff --stat` output
 
 ```bash
 git diff --stat HEAD -- apps/
 ```
 
-判定规则：
-- **输出为空** + **escalated > 0** → 回到 `## 1. 范围显式授权` 重读，继续修 product 代码
-- 输出非空，或所有失败点都证明是 test bug → 通过
+Rules:
+- **empty output** + **escalated > 0** → go back to `## 1. Scope authorization`, stated explicitly, and keep fixing product code
+- non-empty output, or every failure point proven to be a test bug → pass
 
-### 6.2 最终计数表
+### 6.2 The final count table
 
 ```markdown
-| 指标 | 值 |
+| Metric | Value |
 | --- | --- |
 | HR testcase pass | N/M |
 | PW passed | N |
 | PW failed | M |
 | escalated | K |
-| PW failed == escalated ? | ✓ / ✗ |
+| PW failed == escalated ? | yes / no |
 ```
 
-判定规则：
-- `PW failed` 必须等于 `escalated`（所有失败都必须进 escalated 清单，不能有隐形失败）
-- `escalated > 2` 时必须显式回答："为什么不能追加 Round 4-5？具体约束是什么？"
+Rules:
+- `PW failed` must equal `escalated` (every failure must appear in the escalation list; no hidden failures)
+- when `escalated > 2`, explicitly answer: "why can rounds 4-5 not be added? what is the concrete constraint?"
 
 ---
 
-## 7. result.md 输出格式
+## 7. result.md output format
 
 ```markdown
-## 修复记录
+## Repair log
 
-| 失败点 | 轮次 | 修复内容（file:line + 改动）| Rerun 模式 | 结果 |
+| Failure point | Round | Fix content (file:line + change) | Rerun mode | Result |
 | --- | --- | --- | --- | --- |
-| TC-A | 1 | `apps/frontend/OrderList/index.tsx:L85` 改 useOrders 传 filter | `--last-failed` | 通过 ✓ |
-| TC-B | 1 | `apps/backend/schema.graphql:L20` 加 totalOrders field | `--last-failed` | 仍失败：gqlgen regenerate 报错 |
-| TC-B | 2 | `apps/backend/.../resolver.go:L55` 手写 resolver 旁路 | `--last-failed` | 仍失败：类型不匹配 |
-| TC-B | 3 | `apps/backend/.../mapper.go:L90` 加字段映射 | `--last-failed` | 仍失败 → escalated |
-| 全量验证 | final | —— | `--final` | PW passed 75 / failed 3（= escalated）|
+| TC-A | 1 | `apps/frontend/OrderList/index.tsx:L85` pass the filter into useOrders | `--last-failed` | passed |
+| TC-B | 1 | `apps/backend/schema.graphql:L20` add totalOrders field | `--last-failed` | still failing: gqlgen regenerate error |
+| TC-B | 2 | `apps/backend/.../resolver.go:L55` hand-written resolver bypass | `--last-failed` | still failing: type mismatch |
+| TC-B | 3 | `apps/backend/.../mapper.go:L90` add the field mapping | `--last-failed` | still failing -> escalated |
+| Full verification | final | -- | `--final` | PW passed 75 / failed 3 (= escalated) |
 
-## 收尾自检
+## Wrap-up self-check
 
 ### git diff --stat HEAD -- apps/
 
-<bash 输出>
+<the bash output>
 
-### 最终计数
+### Final counts
 
-| 指标 | 值 |
+| Metric | Value |
 | --- | --- |
 | PW passed | 75 |
 | PW failed | 3 |
 | escalated | 3 |
-| PW failed == escalated | ✓ |
+| PW failed == escalated | yes |
 
-## 最终状态
+## Final state
 
-- full profile：通过 / 未通过（M 条仍 fail）
-- fixed：N 个失败点（列 case id）
-- escalated：K 个失败点（K > 2 时含"为什么不能 Round 4-5"的说明）
-- blocked：0（无环境/依赖层阻塞）
+- full profile: passed / not passed (M still failing)
+- fixed: N failure points (list the case ids)
+- escalated: K failure points (with the "why not rounds 4-5" explanation when K > 2)
+- blocked: 0 (no environment or dependency blockers)
 ```
 
 ---
 
-## 8. 常见陷阱（LLM 自查清单）
+## 8. Common traps (the self-check list)
 
-执行过程中如果你发现自己做了以下任何一件，**停下来重读 `## 1. 范围显式授权`**：
+If at any point you catch yourself doing one of these, **stop and reread `## 1. Scope authorization`**:
 
-- 读 test 后第一反应是 "locator 写错了" —— 正确反应应该先问 "product 有这个元素吗？没就加"
-- 改了 test 让它 pass，没回头验证 product 行为真的符合 PRD
-- 对"大幅度改 product 代码"有恐惧 → 恐惧不是 escalate 的理由，代码改了还失败才是
-- 已经 escalate 一条，下一条 root cause 类似就顺势也 escalate —— **每条都必须独立 3 Round**
-- 对话末尾开始滑向"总结模式"，忽略还有未处理的 fail —— escalated > 2 时**禁止收尾**
-- 看到"osordergraph / generated.go / gqlgen" 就下意识退缩 —— 生成代码也是代码，可以改
+- reading the test and concluding "the locator is wrong" — the right first question is "does the product have this element? if not, add it"
+- changing the test until it passes without re-verifying that the product really matches the PRD
+- fearing "a large product change" — fear is not a reason to escalate; only code changed and still failing is
+- escalating one item and then escalating the next similar root cause by momentum — **each item needs its own three rounds**
+- drifting into "summary mode" at the end of the conversation while failures remain — with `escalated > 2`, **wrapping up is forbidden**
+- flinching at "generated code / gqlgen" — generated code is still code, and it can be changed
 
 ---
 
-## 9. 执行要求
+## 9. Execution requirements
 
-1. 必须同时参考：
+1. consult all of:
    - `04-qa-execution-full/result.md`
-   - 当前 run 中所有相关 QA steps 的结果
-   - 被测系统的实现资料（代码库 / 接口文档 / 数据模型）—— 按你项目自己的 agent 守卫规则读取
-2. **修复目标**：`full` profile 通过，或达到 escalated 证据门槛（§5）+ 收尾自检通过（§6）
-3. 所有调整必须回写 `result.md`：
-   - 修复记录表（§7）
-   - 收尾自检（§6）
-   - 最终状态
-4. 代码修改必须在同一 run 内通过 test 验证。"理论上能修，实际没测" 的声明**不接受**。
-5. 任何时候不确定"这个文件能不能改"，默认是**能改**。
+   - the results of every related QA step in this run
+   - the implementation material of the system under test (code base / API docs / data model) — read it per your project's own agent guard rules
+2. **repair goal**: the `full` profile passes, or the escalation evidence threshold (§5) is met plus the wrap-up self-check passes (§6)
+3. every adjustment must be written back into `result.md`:
+   - the repair log (§7)
+   - the wrap-up self-check (§6)
+   - the final state
+4. code changes must be verified by tests in the same run. "Theoretically fixable, not actually tested" claims are **not accepted**.
+5. whenever unsure whether a file may be changed, the default is **yes**.
