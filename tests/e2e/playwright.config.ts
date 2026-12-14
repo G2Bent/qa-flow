@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { E2E_BASE_URL } from './env.js'
+import { E2E_BASE_URL, E2E_BROWSERS, E2E_DEFAULT_LOCALE } from './env.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -29,6 +29,44 @@ const skipWebServer =
 const explicitWorkers = process.env.E2E_WORKERS
   ? Number(process.env.E2E_WORKERS)
   : undefined
+
+/**
+ * One project per engine in `QA_BROWSERS`, so a cross-browser matrix is a config
+ * decision rather than a code change. Playwright ships chromium / firefox / webkit;
+ * `msedge` and `chrome` are channel names that drive the browser installed on the
+ * machine, so they only work where Edge / Chrome is really present (`qa.sh doctor`
+ * checks that before promising a matrix).
+ */
+function browserProjects() {
+  const deviceFor: Record<string, string> = {
+    chromium: 'Desktop Chrome',
+    firefox: 'Desktop Firefox',
+    webkit: 'Desktop Safari',
+    msedge: 'Desktop Edge',
+    chrome: 'Desktop Chrome',
+  }
+  const channelFor: Record<string, string> = { msedge: 'msedge', chrome: 'chrome' }
+  // `E2E_LOCALE` is set per run when a locale matrix is declared; otherwise the product
+  // default is pinned so results do not depend on the machine's own locale.
+  const locale = process.env.E2E_LOCALE?.trim() || E2E_DEFAULT_LOCALE
+
+  return E2E_BROWSERS.map((engine) => {
+    const device = deviceFor[engine]
+    if (!device) {
+      throw new Error(
+        `unknown browser '${engine}' in QA_BROWSERS — use chromium, firefox, webkit, msedge or chrome`,
+      )
+    }
+    return {
+      name: engine,
+      use: {
+        ...devices[device as keyof typeof devices],
+        ...(channelFor[engine] ? { channel: channelFor[engine] } : {}),
+        ...(locale ? { locale } : {}),
+      },
+    }
+  })
+}
 
 export default defineConfig({
   testDir: './specs',
@@ -63,12 +101,5 @@ export default defineConfig({
           timeout: 120_000,
         },
       }),
-  projects: [
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-      },
-    },
-  ],
+  projects: browserProjects(),
 })

@@ -168,6 +168,27 @@ Write the gap analysis to `tests/qa/<feature>/gap-analysis/` (`--artifact` point
 levels are hard requirements: `Gap list` / `Risks` / `Open questions` must be **`##` headings**
 (written as `###` the engine will not match them).
 
+### Quality dimensions are decided here, not at report time
+
+gap-analysis draws the boundary of the round, so **each quality dimension gets a decision in this
+document** — not in the final report, and not by omission:
+
+| Dimension | In scope means | Out of scope means |
+| --- | --- | --- |
+| functional behaviour | clauses exist and map to cases | the requirement does not exist — do not invent it |
+| performance | a load scenario and thresholds go into the manifest | an `LH_OPT_OUT` reason, plus a `未覆盖维度` row in the final report |
+| security | authentication / authorisation / injection cases exist | said explicitly, with an owner |
+| cross-browser | `matrix.browsers` in the manifest, evidence in the report | name the engines dropped and why |
+| i18n / locales | `matrix.locales`, fallback covered | name the locales dropped and why |
+| mobile / responsive | a device profile in the matrix | say whether it is "no responsive design yet" or "not this round" |
+
+A dimension nobody decided is the one that turns a green run into "we thought that was covered".
+The report gate already refuses to close on a scope that excludes something without naming who
+accepted it — this is the node where that answer is cheap to produce.
+
+Rules for the two that are easiest to fake:
+[`../../references/core/browser-and-locale-matrix.md`](../../references/core/browser-and-locale-matrix.md).
+
 ### Product version
 
 ```md

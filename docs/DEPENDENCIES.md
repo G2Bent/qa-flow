@@ -31,7 +31,7 @@ The output is three columns: item / level (required, advanced, not needed yet) /
 | PyYAML | creates `.venv` if absent, then `.venv/bin/pip install -U pyyaml` |
 | pytest | `.venv/bin/pip install -U pytest` (installs into the current interpreter when there is no venv) |
 | tsx / Playwright package | `npm install` (resolving within the ranges in `package.json`) |
-| Playwright browsers | `npx playwright install --with-deps chromium` |
+| Playwright browsers | one item per engine in `QA_BROWSERS`: `npx playwright install --with-deps <engine>` for chromium / firefox / webkit. `msedge` / `chrome` are channel builds — doctor tells you to install the vendor browser instead of downloading one, because Playwright drives the copy on the machine |
 | HTTPRunner | `go install github.com/httprunner/hrp@latest` when `go` exists, `brew install hrp` on macOS with brew |
 | Node / npm / git / python | commands only, never installed for you — these change the system, so they are left to you or your package manager |
 
@@ -44,7 +44,7 @@ The output is three columns: item / level (required, advanced, not needed yet) /
 
 ## Offline and proxied environments
 
-- Playwright browsers can be pre-seeded: run `npx playwright install chromium` once on a networked machine and
+- Playwright browsers can be pre-seeded: run `npx playwright install chromium firefox webkit` once on a networked machine and
   copy the whole cache directory (macOS `~/Library/Caches/ms-playwright`, Linux `~/.cache/ms-playwright`);
 - Python dependencies: `pip download -r scripts/requirements.txt -d wheels`, then offline
   `pip install --no-index --find-links wheels`;

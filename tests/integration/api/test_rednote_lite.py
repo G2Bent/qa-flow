@@ -266,3 +266,58 @@ def test_tc_rn_023_too_long_title_rejected(api, auth):
     code = res.json()["error"]["code"]
     assert code == "TITLE_TOO_LONG"
     assert code != "TOO_MANY_TAGS", "标题超长与标签超限共用错误码，定位成本上升"
+
+# ---------------------------------------------------------------------------
+# 多语言（AC-09）：语言从哪里来、怎么回显、未支持语言怎么回落
+# ---------------------------------------------------------------------------
+
+
+def test_tc_rn_025_unsupported_locale_falls_back_explicitly(api):
+    """TC-RN-025 未支持的语言回落到默认语言，并在响应里说明。"""
+    res = api.get(f"{BASE_URL}/api/notes/n001", params={"lang": "xx-YY"}, timeout=10)
+    assert res.status_code == 200
+    assert res.headers.get("Content-Language") == "zh-CN", "回落语言没有回显在 Content-Language"
+    label = res.json()["data"]["createdAtLabel"]
+    assert "年" in label, f"回落语言没有使用中文日期格式：{label}"
+
+
+def test_tc_rn_027_locale_header_maps_a_regionless_tag(api):
+    """TC-RN-027 `Accept-Language: en`（不带地区）映射到 en-US，而不是原样透传。"""
+    res = api.get(
+        f"{BASE_URL}/api/notes/n001",
+        headers={"Accept-Language": "en"},
+        timeout=10,
+    )
+    assert res.status_code == 200
+    assert res.headers.get("Content-Language") == "en-US"
+    assert res.json()["data"]["createdAtLabel"].startswith("Jan"), res.text
+
+
+def test_tc_rn_026_same_instant_renders_per_locale(api):
+    """TC-RN-026 同一时刻按语言渲染出不同日期文案，原始 ISO 不变。"""
+    zh = api.get(f"{BASE_URL}/api/notes/n001", params={"lang": "zh-CN"}, timeout=10).json()["data"]
+    en = api.get(f"{BASE_URL}/api/notes/n001", params={"lang": "en-US"}, timeout=10).json()["data"]
+    assert zh["createdAt"] == en["createdAt"], "两种语言下的原始时间戳不应不同"
+    assert zh["createdAtLabel"] != en["createdAtLabel"], "两种语言渲染出了同一个日期文案，等于没做本地化"
+    assert "年" in zh["createdAtLabel"] and "年" not in en["createdAtLabel"]
+
+
+def test_tc_rn_024_error_message_is_translated(api):
+    """TC-RN-024 错误提示按语言输出，且错误码不随语言变化。"""
+    zh = api.post(
+        f"{BASE_URL}/api/auth/login",
+        json={"username": "alice", "password": "wrong"},
+        params={"lang": "zh-CN"},
+        timeout=10,
+    )
+    en = api.post(
+        f"{BASE_URL}/api/auth/login",
+        json={"username": "alice", "password": "wrong"},
+        params={"lang": "en-US"},
+        timeout=10,
+    )
+    assert zh.status_code == en.status_code == 401
+    assert zh.json()["error"]["code"] == en.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert zh.json()["error"]["message"] != en.json()["error"]["message"], "两种语言返回了同一条错误文案"
+    assert en.json()["error"]["message"] == "Incorrect username or password"
+    assert en.json()["error"]["localeFallback"] is False

@@ -93,6 +93,28 @@ module abbreviation space and are independent of the section they sit in.
 - treating `Manual` as the default owner (CRUD operations belong to `Playwright + HTTPRunner`)
 - letting an E2E case degrade into a chain of atomic cases (see [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §1 on E2E strength)
 
+## Cross-browser and locale cases
+
+Both dimensions are quality dimensions, so the first question is not "how do I write the case" but
+"did the requirement put this in scope". If it did, cover it; if it did not, the final report must
+carry it in `未覆盖维度` with an owner. Silence is a third option that the flow does not allow.
+
+When they are in scope:
+
+- **Cross-browser does not add cases, it multiplies them.** The manifest declares the engines and one
+  case runs on each. Write a dedicated case only for a risk that is engine-specific (`Intl`
+  formatting data, layout and scroll metrics, IME, media APIs), and assert the divergence itself.
+- **Locale cases assert against the API's own answer**, never against a hard-coded formatted string:
+  a spec that expects `Jan 1, 2026` breaks the day the format option changes, and meanwhile it proves
+  nothing about the product's contract.
+- **Always cover the fallback**: an unsupported locale must fall back visibly (header or field), not
+  silently — silent fallback is how an "internationalised" product ships in the wrong language.
+- **Do not localise the seed data.** Fixtures stay in the language the product seeds them in;
+  otherwise every locale case needs its own fixture and the case count explodes for no coverage.
+
+Recipes and the reason each assertion is shaped that way:
+[`../../references/core/browser-and-locale-matrix.md`](../../references/core/browser-and-locale-matrix.md).
+
 ## What this skill produces
 
 1. functional test cases

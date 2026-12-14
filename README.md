@@ -82,6 +82,21 @@ would leak, **who accepted the risk** and what would force a re-test. A narrowed
 
 Full rules: `tests/qa/_FLOW-GATES-GUIDE.md` and `.agents/skills/qa-skill/references/`.
 
+### Browser and locale matrices
+
+Two dimensions that are cheap to claim and expensive to fake. Both are declared once, in `qa.env`:
+
+```bash
+QA_BROWSERS=chromium,firefox,webkit   # one Playwright project per entry; msedge / chrome drive the installed build
+QA_LOCALES=zh-CN,en-US                # each entry is a run axis
+QA_DEFAULT_LOCALE=zh-CN               # pinned on every context so the suite never inherits the machine's locale
+```
+
+`playwright.config.ts` turns that into projects, so the same case runs on every engine instead of being
+copy-pasted per browser. The manifest records the same thing in `matrix`, and the close gate refuses a
+report that declares an engine or locale the run never shows — a matrix that lives only in `qa.env` is a
+wish, not evidence. Rules: `.agents/skills/qa-skill/references/core/browser-and-locale-matrix.md`.
+
 ## Quick start
 
 ### 1. Check the environment
@@ -98,7 +113,7 @@ git clone <this-repo> my-qa && cd my-qa
 |---|---|
 | Design (gap-analysis → execution-design) | python3.9+, PyYAML |
 | automation | plus Node 20+, tsx (`npm ci`) |
-| execution | plus the Playwright package and browsers, or an API runner (pytest / hrp, either one) |
+| execution | plus the Playwright package and **every browser in `QA_BROWSERS`**, or an API runner (pytest / hrp, either one). `doctor` checks each engine separately: chromium / firefox / webkit are downloads, `msedge` / `chrome` need the vendor build installed |
 
 Once it creates `.venv`, `qa.sh` uses it automatically — no need to remember `source`. Details: `docs/DEPENDENCIES.md`.
 
@@ -120,8 +135,9 @@ python3 scripts/qa-html-report.py rednote-lite \
 ./scripts/qa.sh can-close rednote-lite                   # Close gate: pass
 ```
 
-The 23 cases were genuinely executed — 11 API (pytest) and 12 UI (Playwright). Execution reports and the
-behavior-snapshot diff live under `tests/qa/reports/rednote-lite/`.
+The 30 cases were genuinely executed — 15 API (pytest) and 15 UI (Playwright) — and the UI half ran on
+**chromium / firefox / webkit** (45 executions), with the locale cases checking `zh-CN` and `en-US`. Execution
+reports and the behavior-snapshot diff live under `tests/qa/reports/rednote-lite/`.
 
 ### 3. Inspect a static example (no services needed)
 

@@ -78,6 +78,21 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 
 规则细节见 `tests/qa/_FLOW-GATES-GUIDE.md` 与 `.agents/skills/qa-skill/references/`。
 
+### 浏览器与语言矩阵
+
+两个「声明很便宜、验证很贵」的维度，都只在 `qa.env` 里声明一次：
+
+```bash
+QA_BROWSERS=chromium,firefox,webkit   # 每个条目生成一个 Playwright project；msedge / chrome 驱动本机已装的版本
+QA_LOCALES=zh-CN,en-US                # 每个条目是一条运行轴
+QA_DEFAULT_LOCALE=zh-CN               # 钉在每次上下文上，用例不会继承宿主机的语言
+```
+
+`playwright.config.ts` 把它变成 project，所以同一条用例在三个引擎上各跑一遍，而不是按浏览器复制三份用例。
+manifest 里用 `matrix` 记录同一件事，收口门禁会拒绝「声明了某个引擎/语言、但报告里从没出现过」的情况——
+只在 `qa.env` 里的矩阵只是愿望，不是证据。规则见
+`.agents/skills/qa-skill/references/core/browser-and-locale-matrix.md`。
+
 ## 快速开始
 
 ### 1. 环境自检（clone 之后第一件事）
@@ -115,7 +130,7 @@ python3 scripts/qa-html-report.py rednote-lite \
 ./scripts/qa.sh can-close rednote-lite                   # Close gate: pass
 ```
 
-那 23 条用例是真跑过的：11 条接口（pytest）+ 12 条 UI（Playwright）。执行报告与行为快照 diff 都在
+那 30 条用例是真跑过的：15 条接口（pytest）+ 15 条 UI（Playwright），UI 侧在 **chromium / firefox / webkit** 三引擎各跑一遍（45 次执行），语言用例覆盖 `zh-CN` 与 `en-US`。执行报告与行为快照 diff 都在
 `tests/qa/reports/rednote-lite/` 下。
 
 ### 3. 看静态示例（不需要起服务）

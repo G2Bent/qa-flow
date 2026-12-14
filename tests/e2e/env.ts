@@ -188,3 +188,36 @@ export const AUTH_STATE_MAX_AGE_MIN = num('AUTH_STATE_MAX_AGE_MIN', 720)
 
 /** 接口自动化产物目录名（tests/integration/<HTTPRUNNER_DIR>）。 */
 export const HTTPRUNNER_DIR = str('HTTPRUNNER_DIR', 'adapter')
+
+// ---------------------------------------------------------------------------
+// Browser / locale matrix
+// ---------------------------------------------------------------------------
+
+/**
+ * Engines this run covers (`QA_BROWSERS=chromium,firefox,webkit`). Playwright ships
+ * all three engines; `msedge` and `chrome` drive the locally installed Edge / Chrome
+ * through `channel` and are therefore opt-in — they need the real browser present.
+ *
+ * Default is chromium alone: a matrix multiplies the wall clock by its size, so it
+ * has to be a deliberate choice, not something a default drags in.
+ */
+export const E2E_BROWSERS: string[] = str('QA_BROWSERS', 'chromium')
+  .split(',')
+  .map((b) => b.trim())
+  .filter(Boolean)
+
+/** Locales this run covers (`QA_LOCALES=en-US,zh-CN`). Empty = the product default only. */
+export const E2E_LOCALES: string[] = str('QA_LOCALES', '')
+  .split(',')
+  .map((l) => l.trim())
+  .filter(Boolean)
+
+/**
+ * The locale the product ships by default. Pinned on every context so a suite does not
+ * silently inherit the machine's locale: the same spec would otherwise pass on a zh-CN
+ * laptop and fail on en-US CI, which is a test defect, not a product one.
+ */
+export const E2E_DEFAULT_LOCALE: string = str('QA_DEFAULT_LOCALE', 'zh-CN')
+
+/** The locale matrix: the product default (empty) first, then each declared locale. */
+export const E2E_LOCALE_MATRIX: string[] = ['', ...E2E_LOCALES.filter((l) => l !== '')]

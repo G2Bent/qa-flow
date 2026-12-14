@@ -60,9 +60,22 @@
 | TC-RN-022 | AC-08；OBL-tag_count-over_limit_frontend | 逆向流程 | 发布 / 标签 | 前端展示 4 标签的拒绝提示 | P2 | 已登录 | 在发布页填 4 个标签并提交 | 页面展示「标签最多 3 个」，仍停留在发布页 | Web E2E |
 | TC-RN-023 | AC-08；OBL-CON-03 | 逆向流程 | 发布 / 标题 | 标题超 30 字被拒且错误可区分 | P1 | 已登录 | 标题 31 字、正文合法 | 返回 400 `TITLE_TOO_LONG`，与 `TOO_MANY_TAGS` 错误码不同 | API |
 
+### 10. 多语言与跨浏览器
+
+| 用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TC-RN-024 | AC-09 | 正向流程 | 全局 / 多语言 | 错误提示按语言输出且错误码不变 | P1 | 种子态 | 分别以 `?lang=zh-CN` 与 `?lang=en-US` 用错密码登录 | 两次都是 401 `INVALID_CREDENTIALS`；文案一条中文一条 `Incorrect username or password`；`localeFallback=false` | API |
+| TC-RN-025 | AC-09 | 逆向流程 | 全局 / 多语言 | 未支持语言显式回落而不静默 | P2 | 种子态 | `GET /api/notes/n001?lang=xx-YY` | 200；`Content-Language: zh-CN`；日期为中文格式；错误响应里 `localeFallback=true` | API |
+| TC-RN-026 | AC-09 | 正向流程 | 全局 / 多语言 | 同一时刻按语言渲染不同日期 | P1 | 种子态 | 同一笔记分别以 zh-CN / en-US 请求 | `createdAt` 原始 ISO 完全相同；`createdAtLabel` 一条 `2026年1月1日`、一条 `Jan 1, 2026` | API |
+| TC-RN-027 | AC-09 | 边界场景 | 全局 / 多语言 | 不带地区的语言标签映射到产品变体 | P2 | 种子态 | 只发 `Accept-Language: en`，不带 `lang` | `Content-Language: en-US`，日期为英文格式（不得原样透传 `en`） | API |
+| TC-RN-028 | AC-09 | 正向流程 | 全局 / 多语言 | 详情页按页面语言渲染日期 | P1 | 已登录 | 打开 `/?lang=en-US` 并进入 n001 详情 | `note-created-at` 文本与接口 `createdAtLabel` 完全一致，不含「年」 | Web E2E |
+| TC-RN-029 | AC-09 | 逆向流程 | 全局 / 多语言 | 切换语言后日期随语言变化且不掉登录 | P1 | 已登录 | 中文下进详情 → 点语言切换 → 再进详情 | 日期从中文变英文且两者不同；切换后导航仍展示用户名 | Web E2E |
+| TC-RN-030 | AC-10 | 边界场景 | 全局 / 跨浏览器 | 每个引擎的日期输出与接口一致 | P2 | 已登录 + 浏览器矩阵 | 分别在 chromium / firefox / webkit 进入 `/?lang=en-US` 详情页 | 三引擎的 `note-created-at` 都等于接口返回值；任一引擎不一致即失败 | Web E2E（矩阵） |
+
 ## 风险和不覆盖项
 
 - 翻页期间的写入并发（重复/漏条）不覆盖：当前 offset 语义下无法稳定构造，已登记为 gap Q1。
 - 服务重启后的点赞丢失不覆盖：属于部署形态问题，已登记为 gap Q4。
 - 多用户隔离（alice 的点赞不影响 bob 的点赞态）只由 TC-RN-015 间接覆盖，没有专门用例。
 - 视觉与响应式布局不覆盖：本示例无设计稿，也无像素基线。
+- 浏览器矩阵只覆盖 Chromium / Firefox / WebKit 的桌面形态；Safari 真机、Edge 渠道版、移动端浏览器不在本期矩阵内（见报告「未覆盖维度」）。

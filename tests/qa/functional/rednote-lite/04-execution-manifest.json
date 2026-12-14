@@ -176,6 +176,55 @@
       "priority": "P1",
       "execution_type": "pytest",
       "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-024",
+      "title": "错误提示按语言输出且错误码不变",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-025",
+      "title": "未支持语言显式回落而不静默",
+      "priority": "P2",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-026",
+      "title": "同一时刻按语言渲染不同日期",
+      "priority": "P1",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-027",
+      "title": "不带地区的语言标签映射到产品变体",
+      "priority": "P2",
+      "execution_type": "pytest",
+      "spec_file": "test_rednote_lite.py"
+    },
+    {
+      "case_id": "TC-RN-028",
+      "title": "详情页按页面语言渲染日期",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "locale.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-029",
+      "title": "切换语言后日期随语言变化且不掉登录",
+      "priority": "P1",
+      "execution_type": "playwright",
+      "spec_file": "locale.spec.ts"
+    },
+    {
+      "case_id": "TC-RN-030",
+      "title": "每个引擎的日期输出与接口一致",
+      "priority": "P2",
+      "execution_type": "playwright",
+      "spec_file": "locale.spec.ts"
     }
   ],
   "api_cases": [
@@ -387,7 +436,20 @@
         "TC-RN-019",
         "TC-RN-020",
         "TC-RN-021",
-        "TC-RN-023"
+        "TC-RN-023",
+        "TC-RN-024",
+        "TC-RN-025",
+        "TC-RN-026",
+        "TC-RN-027"
+      ]
+    },
+    {
+      "file": "tests/e2e/specs/rednote-lite/locale.spec.ts",
+      "type": "playwright",
+      "cases": [
+        "TC-RN-028",
+        "TC-RN-029",
+        "TC-RN-030"
       ]
     }
   ],
@@ -414,5 +476,17 @@
         }
       }
     ]
+  },
+  "matrix": {
+    "browsers": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "locales": [
+      "zh-CN",
+      "en-US"
+    ],
+    "default_locale": "zh-CN"
   }
 }

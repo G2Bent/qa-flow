@@ -2044,6 +2044,57 @@ def validate_unverified_dimensions(path: Path, text: str) -> list[str]:
     return errors
 
 
+# A browser or locale matrix only means something if the run actually covered it. Declaring
+# `matrix.browsers: [chromium, firefox, webkit]` and then running one engine is the most
+# expensive kind of false confidence: the report says "cross-browser" and nobody checks.
+KNOWN_BROWSER_ENGINES = {"chromium", "firefox", "webkit", "msedge", "chrome"}
+
+
+def validate_run_matrix(manifest: dict[str, Any], report_artifacts: list[Path]) -> list[str]:
+    errors: list[str] = []
+    matrix = manifest.get("matrix") or {}
+    if not matrix:
+        return errors
+    browsers = [b for b in (matrix.get("browsers") or []) if b]
+    locales = [l for l in (matrix.get("locales") or []) if l]
+    default_locale = matrix.get("default_locale") or ""
+
+    if not browsers:
+        errors.append("manifest declares a `matrix` block but `matrix.browsers` is empty — name the engines or drop the block")
+    unknown = [b for b in browsers if b not in KNOWN_BROWSER_ENGINES]
+    if unknown:
+        errors.append(
+            f"manifest matrix.browsers names unknown engine(s) {', '.join(unknown)} — "
+            f"expected any of {', '.join(sorted(KNOWN_BROWSER_ENGINES))}"
+        )
+    if default_locale and locales and default_locale not in locales:
+        errors.append(
+            f"manifest matrix.default_locale '{default_locale}' is not in matrix.locales — "
+            "the product default has to be one of the locales the run covers"
+        )
+
+    text = ""
+    for path in report_artifacts:
+        if path.exists() and path.suffix == ".md":
+            text += (read_text(path) or "") + "\n"
+    if not text.strip():
+        return errors  # structural checks already reported a missing report
+    low = text.lower()
+    for engine in browsers:
+        if engine.lower() not in low:
+            errors.append(
+                f"matrix declares browser '{engine}' but the execution report never mentions it — "
+                "a declared engine with no evidence behind it reads as tested"
+            )
+    for locale in locales:
+        if locale.lower() not in low:
+            errors.append(
+                f"matrix declares locale '{locale}' but the execution report never mentions it — "
+                "state which locales actually ran and what each one asserted"
+            )
+    return errors
+
+
 def validate_final_report(artifacts: list[Path]) -> list[str]:
     errors: list[str] = []
     if not artifacts:
@@ -2860,6 +2911,9 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
 
     # [CLOSE-GATE-07] final report artifact structure
     report_artifacts = [ROOT / value for value in state["nodes"]["report"]["artifacts"]]
+    # [CLOSE-GATE-15] a declared browser / locale matrix has to be visible in the run itself
+    for err in validate_run_matrix(manifest, report_artifacts):
+        errors.append(f"[CLOSE-GATE-15] {err}")
     for err in validate_final_report(report_artifacts):
         errors.append(f"[CLOSE-GATE-07] {err}")
 

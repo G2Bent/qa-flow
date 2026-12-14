@@ -14,6 +14,7 @@ by a human and nothing about it was verifiable.**
 | --- | --- | --- |
 | **G1** clause coverage | every clause id in the requirement document (`AC-n`/`US-n`/`FLOW-x`/`REQ-n`/`SPEC-n`) must be referenced by at least one case | gap-analysis, case-design |
 | **G2** empty section | a section that exists but holds placeholder text (TBD/TODO) or nothing at all does not pass | gap-analysis, case-design |
+| **G15** matrix evidence | a `matrix` block in the manifest is a promise: every engine in `matrix.browsers` and every locale in `matrix.locales` has to appear in the execution report, unknown engines are rejected, and `default_locale` must be one of `locales` | report (`can-close`, CLOSE-GATE-15) |
 | **G-scope** unverified dimensions | when `Test scope` excludes anything, the report needs a `## Unverified dimensions` table — one row per excluded quality dimension with who accepted the risk and what forces a re-test — and a release verdict that names the scope instead of an unconditional pass | report (`can-close`, CLOSE-GATE-07) |
 | **G3** per-case verdict | every case needs a verdict in the report (PASS/FAIL/BLOCKED/N-A), and the verdict row should carry an evidence signal | execution, report |
 | **G4** numeric consistency | "N cases in total" in the report must equal the real row count in the source of truth | execution, report |

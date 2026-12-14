@@ -392,6 +392,9 @@ def manifest(waiver_key: str = "case_id", drop_approver: bool = False) -> str:
             for r in CASE_ROWS
         ],
         "api_cases": [{"case_id": "TC-FS-005", "title": "settings read model", "priority": "P1"}],
+        # A declared matrix is a promise the report has to keep (CLOSE-GATE-15)
+        "matrix": {"browsers": ["chromium", "firefox"], "locales": ["zh-CN", "en-US"],
+                   "default_locale": "zh-CN"},
         "field_matrix": [
             {"field_path": "data.push_enabled", "endpoint": "GET /v1/settings", "data_type": "bool",
              "priority": "P0", "status": "covered", "covered_by_api_case": "TC-FS-005",
@@ -518,7 +521,8 @@ FINAL_REPORT = f"""# selftest final test report
 
 ## Test scope
 - 14 functional cases (AC-001 / AC-002)
-- Out of scope: performance, security, cross-browser, persistence (synthetic feature, no real service)
+- Browser matrix: chromium, firefox; locales: zh-CN, en-US
+- Out of scope: performance, security, persistence (synthetic feature, no real service)
 
 ## Execution profile
 - full
@@ -1120,6 +1124,22 @@ def main() -> int:
                       "--result", f"{REPORTS}/execution-2026-08-19-full/result.md",
                       "--date", "2026-08-19", "--no-screenshots"])
         check("the HTML visualization report can be generated (a failure is never swallowed silently)", rc == 0, out)
+        # V8: a declared engine the report never shows is not coverage (CLOSE-GATE-15). Lives in can-close,
+        # not in `complete report`: the report node does not own the manifest promise.
+        matrix_bad = json.loads(manifest())
+        matrix_bad["matrix"]["browsers"].append("webkit")
+        write(f"{API}/04-execution-manifest.json", json.dumps(matrix_bad, ensure_ascii=False, indent=2))
+        rc, out = qa("can-close", F)
+        expect_block("V8 a declared browser missing from the report must block", out, rc, "never mentions it")
+        write(f"{API}/04-execution-manifest.json", manifest())
+
+        unknown_engine = json.loads(manifest())
+        unknown_engine["matrix"]["browsers"] = ["netscape"]
+        write(f"{API}/04-execution-manifest.json", json.dumps(unknown_engine, ensure_ascii=False, indent=2))
+        rc, out = qa("can-close", F)
+        expect_block("V8 an engine the runner does not know must block", out, rc, "unknown engine")
+        write(f"{API}/04-execution-manifest.json", manifest())
+
         rc, out = qa("can-close", F)
         expect_pass("the whole flow reaches the close gate (no deadlocked gate)", out, rc)
 

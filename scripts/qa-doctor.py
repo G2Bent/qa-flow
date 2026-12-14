@@ -46,15 +46,67 @@ def cache_dirs() -> list[Path]:
     return [home / "Library" / "Caches" / "ms-playwright", home / ".cache" / "ms-playwright"]
 
 
+# Playwright ships three engines. `msedge` / `chrome` are not downloads: they drive the
+# browser installed on the machine through `channel`, so their presence is checked on disk.
+BUNDLED_ENGINES = {"chromium": "chromium", "firefox": "firefox", "webkit": "webkit"}
+CHANNEL_BROWSERS = {
+    "msedge": Path("/Applications/Microsoft Edge.app"),
+    "chrome": Path("/Applications/Google Chrome.app"),
+}
+
+
 def playwright_browsers() -> list[str]:
+    """Every engine Playwright can actually launch here, keyed by the name QA_BROWSERS uses."""
     found: list[str] = []
     for d in cache_dirs():
         if not d.is_dir():
             continue
         for entry in d.iterdir():
-            if entry.is_dir() and entry.name.startswith(("chromium", "playwright")):
-                found.append(entry.name)
+            if not entry.is_dir():
+                continue
+            for engine, prefix in BUNDLED_ENGINES.items():
+                if entry.name.startswith(prefix) and engine not in found:
+                    found.append(engine)
+    for engine, path in CHANNEL_BROWSERS.items():
+        if path.exists() and engine not in found:
+            found.append(engine)
     return sorted(found)
+
+
+CONFIG_BROWSER_NAMES = {"chromium", "firefox", "webkit", "msedge", "chrome"}
+
+
+def declared_browsers() -> list[str]:
+    """The matrix this project asked for, read from qa.env, defaulting to chromium.
+
+    A project that wants a cross-browser matrix writes QA_BROWSERS=chromium,firefox,webkit
+    once; doctor then holds every one of them to the same bar instead of checking chromium
+    and calling it done.
+    """
+    raw = os.environ.get("QA_BROWSERS", "").strip()
+    if not raw:
+        qaenv = ROOT / "qa.env"
+        if qaenv.exists():
+            for line in qaenv.read_text(encoding="utf-8", errors="ignore").splitlines():
+                stripped = line.strip()
+                if stripped.startswith("QA_BROWSERS="):
+                    raw = stripped.split("=", 1)[1].strip().strip('"\'')
+                    break
+    names = [b.strip() for b in raw.split(",") if b.strip()]
+    return names or ["chromium"]
+
+
+def declared_locales() -> list[str]:
+    raw = os.environ.get("QA_LOCALES", "").strip()
+    if not raw:
+        qaenv = ROOT / "qa.env"
+        if qaenv.exists():
+            for line in qaenv.read_text(encoding="utf-8", errors="ignore").splitlines():
+                stripped = line.strip()
+                if stripped.startswith("QA_LOCALES="):
+                    raw = stripped.split("=", 1)[1].strip().strip('"\'')
+                    break
+    return [l.strip() for l in raw.split(",") if l.strip()]
 
 
 def repo_uses_ui() -> bool:
@@ -156,11 +208,38 @@ def check_items() -> list[dict]:
         "installed (tests/e2e or root node_modules)" if pw_pkg else "not installed",
         pw_fix, manual=False)
 
-    browsers = playwright_browsers()
-    add("playwright-browsers", "Playwright browsers",
-        "execution" if repo_uses_ui() else "optional", bool(browsers),
-        ", ".join(browsers[:3]) if browsers else "no chromium in the cache directory",
-        "npx playwright install --with-deps chromium", manual=False)
+    # One item per engine the project declares: "chromium is installed" is not the same
+    # answer as "the matrix you configured can actually run".
+    wanted = declared_browsers()
+    unknown = [b for b in wanted if b not in CONFIG_BROWSER_NAMES]
+    installed = playwright_browsers()
+    for engine in wanted:
+        if engine in unknown:
+            add(f"playwright-browser-{engine}", f"Browser '{engine}'",
+                "execution" if repo_uses_ui() else "optional", False,
+                f"not a browser Playwright knows (QA_BROWSERS={','.join(wanted)})",
+                "QA_BROWSERS=chromium,firefox,webkit    # or msedge / chrome for a channel build",
+                manual=True)
+            continue
+        ok = engine in installed
+        if engine in CHANNEL_BROWSERS:
+            fix = f"install {engine} from the vendor (Playwright drives the installed build, it does not download one)"
+            manual = True
+        else:
+            fix = f"npx playwright install --with-deps {engine}"
+            manual = False
+        add(f"playwright-browser-{engine}", f"Playwright {engine}",
+            "execution" if repo_uses_ui() else "optional", ok,
+            "installed" if ok else "not in the Playwright browser cache",
+            fix, manual=manual)
+
+    locales = declared_locales()
+    if locales:
+        add("playwright-locales", "Locale matrix",
+            "execution" if repo_uses_ui() else "optional", True,
+            f"declared: {', '.join(locales)} (each run gets E2E_LOCALE=<locale>)",
+            "nothing to install — exercised through Playwright's `locale` context option",
+            manual=False)
 
     add("k6", "k6 (load testing)",
         "execution" if repo_uses_load() else "optional",
@@ -231,9 +310,16 @@ def install_one(item: dict) -> bool:
         rc, out = sh(["npm", "install", "--no-audit", "--no-fund"], cwd=cwd, timeout=900)
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
-    if cid == "playwright-browsers":
-        print("  → npx playwright install --with-deps chromium")
-        rc, out = sh(["npx", "--no-install", "playwright", "install", "--with-deps", "chromium"], timeout=1800)
+    if cid.startswith("playwright-browser-"):
+        engine = cid[len("playwright-browser-"):]
+        if engine in CHANNEL_BROWSERS:
+            print(f"  → {engine} is a channel build: install the vendor browser, then re-run doctor")
+            return False
+        e2e = ROOT / "tests" / "e2e"
+        cwd = e2e if (e2e / "package.json").exists() else ROOT
+        print(f"  → npx playwright install --with-deps {engine}")
+        rc, out = sh(["npx", "--no-install", "playwright", "install", "--with-deps", engine],
+                     cwd=cwd, timeout=1800)
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
     if cid == "hrp":

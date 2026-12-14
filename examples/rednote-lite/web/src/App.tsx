@@ -3,6 +3,7 @@ import {
   ApiError,
   api,
   clearSession,
+  currentLang,
   saveSession,
   savedUser,
   type NoteCard,
@@ -284,6 +285,9 @@ function NotePage({ id, onBack }: { id: string; onBack: () => void }) {
       <p className="muted">
         {note.authorName} · {note.tags.join(" ")}
       </p>
+      <p data-testid="note-created-at" className="muted">
+        {note.createdAtLabel}
+      </p>
       <p data-testid="note-content">{note.content}</p>
 
       <div className="actions">
@@ -429,6 +433,14 @@ export default function App() {
 
   if (!user) return <LoginPage onLogin={setUser} />;
 
+  function toggleLang() {
+    // The locale is part of the URL so a QA run can drive it without a cookie dance.
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("lang") === "en-US") url.searchParams.delete("lang");
+    else url.searchParams.set("lang", "en-US");
+    window.location.assign(url.toString());
+  }
+
   function logout() {
     clearSession();
     setUser(null);
@@ -452,6 +464,9 @@ export default function App() {
           ))}
         </nav>
         <div className="who">
+          <button data-testid="lang-toggle" className="link" onClick={toggleLang}>
+            {currentLang() === "en-US" ? "中文" : "EN"}
+          </button>
           <span data-testid="nav-user">{user.name}</span>
           <button data-testid="nav-logout" className="link" onClick={logout}>
             退出登录

@@ -90,6 +90,24 @@ Every functional case must finally be assigned to one of:
 
 A case without an owner is not allowed.
 
+### 1.C Browser and locale matrix
+
+If the requirement declares multiple browsers or locales, the manifest records them once:
+
+```json
+"matrix": { "browsers": ["chromium", "firefox", "webkit"], "locales": ["zh-CN", "en-US"], "default_locale": "zh-CN" }
+```
+
+- `browsers`: `chromium` / `firefox` / `webkit` are downloaded by Playwright; `msedge` / `chrome` are
+  channel builds and only work where that browser is installed. `qa.sh doctor` checks each entry.
+- `default_locale` must be one of `locales`; it is pinned on every browser context so the suite does
+  not inherit the machine's locale.
+- A dimension the requirement does **not** cover goes to `未覆盖维度` in the final report instead —
+  never silently missing from both places.
+
+Full rules, including when a dedicated engine-specific case is worth writing, are in
+[`../../references/core/browser-and-locale-matrix.md`](../../references/core/browser-and-locale-matrix.md).
+
 ### 1A. Playwright ownership must resolve to one case per test
 
 For functional cases finally owned by:

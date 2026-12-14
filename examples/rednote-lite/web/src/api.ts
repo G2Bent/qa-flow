@@ -13,6 +13,8 @@ export interface NoteCard {
   authorName: string;
   likeCount: number;
   createdAt: string;
+  /** Date already formatted for the request's locale — the UI never formats dates itself. */
+  createdAtLabel?: string;
 }
 
 export interface FeedPage {
@@ -69,6 +71,19 @@ export function clearSession(): void {
   localStorage.removeItem(USER_KEY);
 }
 
+/**
+ * The UI speaks whatever locale the page was opened with (`?lang=en-US`), and every
+ * request carries it so the API formats dates and messages to match. Without this the
+ * page and the API can disagree, which is the bug the i18n cases guard against.
+ */
+export function currentLang(): string {
+  try {
+    return new URLSearchParams(window.location.search).get("lang")?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -76,7 +91,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   };
   if (token()) headers.Authorization = `Bearer ${token()}`;
 
-  const res = await fetch(`/api${path}`, { ...init, headers });
+  const lang = currentLang();
+  const withLang = lang
+    ? `${path}${path.includes("?") ? "&" : "?"}lang=${encodeURIComponent(lang)}`
+    : path;
+  const res = await fetch(`/api${withLang}`, { ...init, headers });
   const body = await res.json().catch(() => ({}));
 
   if (!res.ok) {

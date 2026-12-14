@@ -5,7 +5,7 @@ This page records a full verification run of the framework against the runnable 
 environment, and what the numbers were — not just that "tests pass".
 
 - Date: 2026-12-14
-- Platform: macOS 14 (arm64), Node 22.23.2, Python 3.14.7 in `.venv`, k6 v0.57.0
+- Platform: macOS 14 (arm64), Node 22.23.2, Python 3.14.7 in `.venv`, k6 v0.57.0, Playwright 1.52.0 with chromium / firefox / webkit installed
 - Subject: `rednote-lite` (a demo site: TypeScript/Express API on :4000, Vite frontend on :5173)
 
 ## 1. Environment self-check
@@ -24,7 +24,7 @@ still reports python / git / node as satisfied.
 python3 scripts/qa-flow-selftest.py
 ```
 
-Result: **65 passed / 0 failed**. The suite covers the state machine (enter/complete ordering, author
+Result: **69 passed / 0 failed**. The suite covers the state machine (enter/complete ordering, author
 and reviewer separation, blocked nodes), the 14 close gates, manifest validation, the bilingual section
 and field aliases used by English artifacts, and the performance gate (G14) including the
 "no `performance` declared → G14 does not fire" branch.
@@ -49,16 +49,20 @@ Start the demo site first:
 cd examples/rednote-lite && npm run dev     # API :4000, frontend :5173
 ```
 
-### 4.1 UI (Playwright)
+### 4.1 UI (Playwright, browser matrix)
 
 ```bash
 cd tests/e2e
-npx playwright test specs/rednote-lite --workers=1
+QA_BROWSERS=chromium,firefox,webkit npx playwright test specs/rednote-lite --workers=1
 ```
 
-Result: **12 passed** (TC-RN-001 … TC-RN-022, the `Web E2E` subset of the functional baseline).
-Each case resets the server through `POST /api/dev/reset?keepSessions=1` and asserts only
-`data-testid` locators.
+Result: **45 passed in 1.1 min** — 15 cases (`community.spec.ts` 12 + `locale.spec.ts` 3) on each of
+chromium / firefox / webkit. On chromium alone the same suite takes 12.9 s, which is why one engine is
+the default and the matrix is opt-in. Each case resets the server through
+`POST /api/dev/reset?keepSessions=1` and asserts only `data-testid` locators.
+
+Engines are installed per name (`npx playwright install firefox webkit`); `qa.sh doctor` reports each
+declared engine as its own item and gives the install command for the missing one.
 
 ### 4.2 API (pytest)
 
@@ -66,8 +70,9 @@ Each case resets the server through `POST /api/dev/reset?keepSessions=1` and ass
 .venv/bin/python -m pytest tests/integration/api -q
 ```
 
-Result: **11 passed**. Covers feed paging, note detail, likes idempotence, comment limits, tag limits
-and title length.
+Result: **15 passed in 0.29 s**. Covers feed paging, note detail, likes idempotence, comment limits,
+tag limits, title length, and the locale contract (translated messages with a stable error code,
+explicit fallback for an unsupported locale, one instant rendered per locale, region-less tag mapping).
 
 ### 4.3 Load (k6, opt-in layer)
 
@@ -87,6 +92,15 @@ Result: `verdict=pass`, p95 4 ms, error rate 0, 5.3 rps over 10 s at 5 VUs. Writ
 
 Result: **PASS — close gate satisfied** (feature `rednote-lite`, last profile `full`), with the
 assertion-strength lint reporting 0 new errors against its baseline.
+
+Two gates were exercised negatively on the same run, because a gate nobody has seen reject anything is
+a guess:
+
+- the report originally declared performance, security, cross-browser, mobile and persistence out of
+  scope in a single bullet and still closed — CLOSE-GATE-07 now rejects that report until an
+  `Unverified dimensions` table names, per dimension, who accepted the gap and what forces a re-test;
+- adding `webkit` to `matrix.browsers` without running it makes `can-close` fail with
+  `CLOSE-GATE-15 ... never mentions it`, which is the difference between declaring a matrix and having one.
 
 ## 6. Problems found during this run, and what changed
 

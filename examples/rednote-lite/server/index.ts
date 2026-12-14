@@ -11,6 +11,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import cors from "cors";
 import { randomUUID } from "node:crypto";
 import { USERS } from "./seed.js";
+import { formatDate, message, resolveLocale, type Locale } from "./i18n.js";
 import {
   AppError,
   LIMITS,
@@ -34,6 +35,14 @@ const app = express();
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 
+// Every response states the locale it speaks, including fallbacks: a client that asked
+// for `xx-YY` must be able to tell it got the default rather than guess from the text.
+app.use((req, res, next) => {
+  const explicit = typeof req.query.lang === "string" ? req.query.lang : undefined;
+  res.setHeader("Content-Language", resolveLocale(explicit, req.header("accept-language")).locale);
+  next();
+});
+
 /** 内存会话：token -> userId */
 const sessions = new Map<string, string>();
 
@@ -43,6 +52,12 @@ function currentUser(req: Request): string {
   const userId = token ? sessions.get(token) : undefined;
   if (!userId) throw new AppError(401, "UNAUTHORIZED", "请先登录");
   return userId;
+}
+
+/** Locale of this request; every response echoes it in `Content-Language`. */
+function localeOf(req: Request): Locale {
+  const explicit = typeof req.query.lang === "string" ? req.query.lang : undefined;
+  return resolveLocale(explicit, req.header("accept-language")).locale;
 }
 
 const wrap =
@@ -99,6 +114,7 @@ app.get(
           authorName: n.authorName,
           likeCount: likeCount(n.id),
           createdAt: n.createdAt,
+          createdAtLabel: formatDate(localeOf(req), n.createdAt),
         })),
         nextCursor: page.nextCursor,
         total: page.total,
@@ -125,6 +141,7 @@ app.get(
       data: {
         ...note,
         likeCount: likeCount(note.id),
+        createdAtLabel: formatDate(localeOf(req), note.createdAt),
         liked: userId ? isLiked(note.id, userId) : false,
         collected: userId ? isCollected(note.id, userId) : false,
         comments: listComments(note.id),
@@ -185,14 +202,35 @@ app.post("/api/dev/reset", (req, res) => {
 });
 
 // ---------------------------------------------------------------- errors
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const explicit = typeof req.query.lang === "string" ? req.query.lang : undefined;
+  const resolved = resolveLocale(explicit, req.header("accept-language"));
+  const body = { locale: resolved.locale, requestedLocale: resolved.requested, localeFallback: resolved.fallback };
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    res.status(err.status).json({
+      error: { code: err.code, message: message(resolved.locale, err.code, errorLimit(err.code)), ...body },
+    });
     return;
   }
   console.error(err);
-  res.status(500).json({ error: { code: "INTERNAL", message: "服务异常" } });
+  res.status(500).json({ error: { code: "INTERNAL", message: message(resolved.locale, "INTERNAL"), ...body } });
 });
+
+/** Upper bound that belongs in a translated message, read from the same LIMITS the rule uses. */
+function errorLimit(code: string): number | undefined {
+  switch (code) {
+    case "COMMENT_TOO_LONG":
+      return LIMITS.commentMax;
+    case "TITLE_TOO_LONG":
+      return LIMITS.titleMax;
+    case "CONTENT_TOO_LONG":
+      return LIMITS.contentMax;
+    case "TOO_MANY_TAGS":
+      return LIMITS.tagsMax;
+    default:
+      return undefined;
+  }
+}
 
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console

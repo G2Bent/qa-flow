@@ -14,6 +14,8 @@
 | AC-06 | 点赞切换、计数 ±1、刷新后保持（服务端持久化） | Playwright + API |
 | AC-07 | 评论 1~200 字，空与超长给不同提示 | Playwright + API |
 | AC-08 | 发布：标题 1~30 / 正文 1~1000 / 标签 ≤3，超限给具体提示 | Playwright + API |
+| AC-09 | 多语言：zh-CN / en-US，错误与日期按语言输出，`Content-Language` 回显，未支持语言显式回落 | API + Playwright |
+| AC-10 | 跨浏览器：同一批 Web 用例在 Chromium / Firefox / WebKit 上行为一致 | Playwright 矩阵 |
 
 ## 不在本轮范围
 
