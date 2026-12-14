@@ -24,6 +24,9 @@ COLS_ORG = COLS[:-1] + ["org 形态", "建议执行归属"]
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
+# 用例小节中英文都认：英文是新产物的默认，中文留给存量产物。
+CASE_SECTION = re.compile(r"## (?:功能测试用例|Functional test cases)")
+
 
 def discover(domain):
     base = os.path.join(REPO_ROOT, "tests", "qa", "functional", domain)
@@ -34,7 +37,7 @@ def discover(domain):
         if os.path.basename(p).startswith("00-"):
             continue
         txt = open(p).read()
-        if "## 功能测试用例" not in txt:
+        if not CASE_SECTION.search(txt):
             continue
         files.append(p)
     return base, files
@@ -52,7 +55,7 @@ def parse(base, files):
         in_cases = False
         for line in txt.splitlines():
             if line.startswith("## "):
-                in_cases = line.strip() == "## 功能测试用例"
+                in_cases = bool(CASE_SECTION.fullmatch(line.strip()))
                 continue
             if not in_cases:
                 continue

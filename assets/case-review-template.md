@@ -1,81 +1,82 @@
-# 评审模板（两个 review 节点通用）
+# Case review template (used by both review nodes)
 
-> 复制到 `tests/qa/functional/<feature>/03-case-review-design.md`（设计评审）
-> 或 `tests/qa/functional/<feature>/06-case-review-execution.md`（执行评审）。
+> Copy it to `tests/qa/functional/<feature>/03-case-review-design.md` (design review)
+> or `tests/qa/functional/<feature>/06-case-review-execution.md` (execution review).
 >
-> 这份模板的结构是**门禁要求的**，不是建议：`scripts/qa.sh complete <feature> case-review-*`
-> 会逐条校验，缺一项就拒。写完可以先自检，1 秒出结果：
+> This structure is **required by the gate**, not suggested: `scripts/qa.sh complete <feature>
+> case-review-*` validates it item by item and refuses anything incomplete. Self-check it first —
+> one second, no state change:
 >
 > ```bash
 > ./scripts/qa.sh check-review <feature> case-review-design \
 >   --artifact tests/qa/functional/<feature>/03-case-review-design.md \
->   --reviewer <评审人 id> --decision Pass
+>   --reviewer <reviewer id> --decision Pass
 > ```
 
 ```markdown
-# 用例评审（<设计|执行>阶段）：<feature 名称>
+# Case review (<design|execution> stage): <feature name>
 
-- 评审对象: `tests/qa/functional/<feature>/<被审产物>.md`
-- 评审人: <评审人 id>          <!-- 必须等于 --reviewer，且不能等于被审节点的作者 -->
-- 被审节点作者: <作者 id>       <!-- 必须等于 case-design / execution-design 记录的作者 -->
-- 评审日期: <YYYY-MM-DD>
+- Reviewed artifact: `tests/qa/functional/<feature>/<artifact>.md`
+- Reviewer: <reviewer id>          <!-- must equal --reviewer and differ from the reviewed node's author -->
+- Author of the reviewed node: <author id>   <!-- must equal the author recorded by case-design / execution-design -->
+- Review date: <YYYY-MM-DD>
 
-## 检查项
+## Checklist
 
-<!-- 至少 3 行；每一行的最后一格都要带可核实的证据指针，否则整节点被拒 -->
-| 检查项 | 结论 | 证据 |
+<!-- At least 3 rows; the last cell of every row needs a verifiable evidence pointer, otherwise the whole node is rejected -->
+| Check | Verdict | Evidence |
 | --- | --- | --- |
-| 条款覆盖完整性 | 通过 | `tests/qa/reports/<feature>/coverage-obligations.md`；`cmd: python3 scripts/derive-obligations.py <feature>` |
-| 用例格式与场景类型 | 通过 | `tests/qa/functional/<feature>/02-functional-cases.md:14` |
-| 断言可观测 | 通过 | TC-XXX-011 要求用请求监听证明「没发请求」 |
-| …（按本阶段 skill 的检查清单展开） |  |  |
+| Clause coverage completeness | pass | `tests/qa/reports/<feature>/coverage-obligations.md`; `cmd: python3 scripts/derive-obligations.py <feature>` |
+| Case format and scenario types | pass | `tests/qa/functional/<feature>/02-functional-cases.md:14` |
+| Assertions are observable | pass | TC-XXX-011 asserts "no request was sent" through request interception |
+| ... (expand per this stage's checklist) |  |  |
 
-## 评审意见（不影响结论）
+## Review notes (do not affect the verdict)
 
-<!-- 可选：写给人看的解释、后续建议。这一节不做机器校验。 -->
+<!-- Optional: explanations for humans and follow-up suggestions. Not machine checked. -->
 
-## 评审发现
+## Findings
 
 <!--
-两种写法二选一，都过；写成「已逐条确认，没有问题」不过。
+Pick one of the two forms below; both pass. "Confirmed item by item, nothing wrong" does not.
 
-(A) 零发现 —— 必须写明查证范围，至少 3 处证据（文件:行 / ID / cmd:）
-零发现。查了 <哪几处>、<为什么它们没问题>：
-- `tests/qa/functional/<feature>/02-functional-cases.md` 全文逐行比对 AC 与 OBL
-- `tests/qa/reports/<feature>/coverage-obligations.md` 的 uncovered 一节为空
-- `cmd: python3 scripts/derive-obligations.py <feature> --strict` 退出码 0
+(A) No findings — state the search scope, at least 3 evidence pointers (file:line / id / cmd:)
+No findings. Checked <where>, and <why they are sound>:
+- compared AC and OBL line by line across `tests/qa/functional/<feature>/02-functional-cases.md`
+- the uncovered section of `tests/qa/reports/<feature>/coverage-obligations.md` is empty
+- `cmd: python3 scripts/derive-obligations.py <feature> --strict` exited 0
 
-(B) 有发现 —— 每条都要带级别（P0/P1/P2/Blocker）+ 证据指针
-- [P1] <问题一句话>。证据：`tests/qa/functional/<feature>/02-functional-cases.md:34`
-- [P2] <问题一句话>。证据：TC-XXX-005
+(B) Findings — each carries a severity (P0/P1/P2/Blocker) plus an evidence pointer
+- [P1] <one sentence>. Evidence: `tests/qa/functional/<feature>/02-functional-cases.md:34`
+- [P2] <one sentence>. Evidence: TC-XXX-005
 -->
 
-## 结论
+## Verdict
 
-- 评审结论: Pass        <!-- 只能有一个词：Pass / Revise / Blocked -->
+- Decision: Pass        <!-- exactly one word: Pass / Revise / Blocked -->
 ```
 
-## 三条硬约束背后的理由
+## Why the three hard constraints exist
 
-| 约束 | 拦的是什么 | 怎么绕过（不允许） |
+| Constraint | What it blocks | How people try to bypass it (not allowed) |
 | --- | --- | --- |
-| `--reviewer` 必填且 ≠ 被审节点作者 | 同一作者自审：结论必然与自己的产出一致 | 换个大小写、加个空格写自己 —— 身份已归一化，绕不过 |
-| 每行检查项带证据指针 | 「已确认 / 符合规范」式空断言，看不出真查过 | 引用不存在文件或不存在 ID —— 会逐个核实 |
-| 零发现必须写查证范围 | 零发现被当成本轮没有风险 | 只写「没有发现问题」—— 证据不足 3 处直接拒 |
+| `--reviewer` is required and must differ from the reviewed node's author | self-review: the conclusion always agrees with the author's own artifact | changing case or adding a space to spell your own id — identities are normalized, so it fails |
+| every checklist row carries an evidence pointer | "confirmed / conforms to spec" assertions that prove nothing was checked | citing a file or id that does not exist — each is verified |
+| no findings require the search scope | zero findings presented as zero risk | writing only "found nothing" — fewer than 3 evidence pointers is rejected |
 
-## 命令
+## Commands
 
 ```bash
-# 1) 被审节点完成时声明作者（case-design / execution-design 必填）
-./scripts/qa.sh complete <feature> case-design --artifact <path> --author <作者 id>
+# 1) declare the author when the reviewed node completes (required for case-design / execution-design)
+./scripts/qa.sh complete <feature> case-design --artifact <path> --author <author id>
 
-# 2) 评审文档写完，先自检
+# 2) self-check the review document before completing it
 ./scripts/qa.sh check-review <feature> case-review-design \
   --artifact tests/qa/functional/<feature>/03-case-review-design.md \
-  --reviewer <评审人 id> --decision Pass
+  --reviewer <reviewer id> --decision Pass
 
-# 3) 通过后推进状态机
+# 3) advance the state machine once it passes
 ./scripts/qa.sh complete <feature> case-review-design \
   --artifact tests/qa/functional/<feature>/03-case-review-design.md \
-  --reviewer <评审人 id> --decision Pass
+  --reviewer <reviewer id> --decision Pass
 ```

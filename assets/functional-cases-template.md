@@ -1,36 +1,37 @@
-# 功能用例：<feature>
+# Functional cases: <feature>
 
-> 表格是**机器读的契约**，不是给人看的文档。三条硬规则：
-> ① 必须是 10 列标准格式，顺序不能变；
-> ② 场景类型只能是 `正向流程 / 逆向流程 / 边界场景 / 业务错误`，写别的会被判非法；
-> ③ 条款编号（AC-n）和行为模型义务编号（OBL-xxx）都写在「对应用户故事」列里。
+> The table is a **machine-read contract**, not a document for humans. Three hard rules:
+> 1. It must be the standard 10-column table, in this exact order;
+> 2. `Scenario` accepts only `happy path / negative path / boundary / business error`;
+> 3. Clause ids (AC-n) and behavior-model obligation ids (OBL-xxx) both go in the `Clause / obligation` column.
 >
-> 少一列 / 列顺序错的行会被整行丢弃，覆盖率会假性偏低而**不报错**。
+> A row with a missing column or a wrong order is dropped entirely: coverage looks low and **nothing
+> reports an error**.
 
-- 需求来源: <product/prds/product/<feature>.md>
-- 条款登记: <tests/qa/functional/<feature>/00-requirement-clauses.md>
-- 行为模型: <tests/qa/functional/<feature>/00-behavior-model.yaml>
-- 表格规范: 10 列标准格式
+- Requirement source: <product/prds/product/<feature>.md>
+- Clause registry: <tests/qa/functional/<feature>/00-requirement-clauses.md>
+- Behavior model: <tests/qa/functional/<feature>/00-behavior-model.yaml>
+- Table format: standard 10 columns
 
-## 功能测试用例
+## Functional test cases
 
-### 1. <分组名，例如 抵扣与失效>
+### 1. <group name, e.g. discount and expiry>
 
-| 用例ID | 对应用户故事 | 场景类型 | 模块 | 标题 | 优先级 | 前置条件 | 步骤 | 预期结果 | 建议执行归属 |
+| Case ID | Clause / obligation | Scenario | Module | Title | Priority | Preconditions | Steps | Expected result | Execution owner |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TC-<F>-001 | AC-01；OBL-<control>-state-<a> | 正向流程 | <模块 / 子模块> | <一句话标题> | P0 | <数据、开关、账号状态> | <1. … 2. …> | <可被断言观察到的结果：文案 / 字段值 / 终态> | Web E2E / API / 人工 |
+| TC-<F>-001 | AC-01; OBL-<control>-state-<a> | happy path | <module / submodule> | <one-line title> | P0 | <data, switches, account state> | <1. ... 2. ...> | <what a test can observe: copy, field value, end state> | Playwright |
 
-## 风险和不覆盖项
+## Risks and uncovered areas
 
-- <这轮不覆盖什么 + 为什么（范围外 / 依赖未就绪 / 口径未定）>
-- <已知会 flaky 或依赖环境的用例，写清原因>
+- <what this round does not cover and why (out of scope / dependency not ready / definition unsettled)>
+- <cases known to be flaky or environment-dependent, with the reason>
 
 ---
 
-## 写法细则（用完可以删）
+## Writing notes (delete once used)
 
-- **优先级**：P0 = 主流程 + 金额/状态类硬约束；P1 = 主要分支；P2 = 边界与文案。
-- **预期结果**要能被断言：写「展示『已优惠 ¥20.00』且订单金额 80.00」，不写「显示正常」。
-- **一条用例可以承载多条义务**，但不要为了凑覆盖把不相关的义务塞进同一条。
-- **义务必须显式写 OBL-id**：靠关键词规则猜（via=keyword）一改文案就失效，只给存量需求兜底用。
-- 用例文件里不要出现 `是否自动化` 这一列（旧格式，进入 case-design 时会告警）。
+- **Priority**: P0 = main flow plus money/state hard constraints; P1 = main branches; P2 = boundaries and copy.
+- **Expected result** must be assertable: write "shows '20.00 off' and the order total is 80.00", not "displays correctly".
+- **One case may carry several obligations**, but do not stuff unrelated obligations into one case to inflate coverage.
+- **Obligations must be written as explicit OBL ids**: keyword matching breaks as soon as the copy changes and only exists as a fallback for legacy requirements.
+- Do not add an `automated?` column (legacy format; case-design warns when it appears).

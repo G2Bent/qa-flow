@@ -47,7 +47,23 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const SCENARIO_TYPES = new Set(['正向流程', '逆向流程', '边界场景', '业务错误'])
+// Scenario types are part of the artifact contract, so the linter accepts the
+// English wording (new artifacts) and the Chinese wording (existing artifacts).
+const SCENARIO_ALIASES: Record<string, string> = {
+  '正向流程': 'happy path',
+  '逆向流程': 'negative path',
+  '边界场景': 'boundary',
+  '业务错误': 'business error',
+}
+const SCENARIO_TYPES = new Set([
+  ...Object.keys(SCENARIO_ALIASES),
+  ...Object.values(SCENARIO_ALIASES),
+])
+
+function normalizeScenario(value: string): string {
+  const v = value.trim()
+  return SCENARIO_ALIASES[v] ?? v
+}
 // Pytest：接口自动化不是只有 HTTPRunner YAML。真实项目里常见 Python 集成 runner
 // （连外部服务 + 轮询导入 + 读自定义字段），YAML 表达不了。
 // 词表里没有它，就只能在 HTTPRunner（门禁抱怨没 YAML）和 Manual（撒谎）之间选。
@@ -228,7 +244,7 @@ function lintFile(file: string): Finding[] {
     // C1 — scenario type (col 2)
     const scenario = c[2] || ''
     if (!SCENARIO_TYPES.has(scenario)) {
-      found.push({ file, line: lineNo, rule: 'C1', level: 'error', caseId, msg: `场景类型 "${scenario}" 非法（只允许 正向流程/逆向流程/边界场景/业务错误）` })
+      found.push({ file, line: lineNo, rule: 'C1', level: 'error', caseId, msg: `场景类型 "${scenario}" 非法（只允许 happy path / negative path / boundary / business error，或对应的中文写法）` })
     }
     // C2 — exec type (last col)
     const exec = c[c.length - 1] || ''
@@ -298,7 +314,7 @@ function collectCases(files: string[]): CaseRow[] {
         file,
         line: idx + 1,
         caseId: c[0] || '',
-        scenario: c[2] || '',
+        scenario: normalizeScenario(c[2] || ''),
         text: line,
         // 10 列标准表：… | 前置条件 | 步骤 | 预期结果 | 建议执行归属
         steps: c[c.length - 4] || '',
