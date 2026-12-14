@@ -5,216 +5,216 @@ description: Use when execution results, blockers, coverage summary, and release
 
 # qa-report
 
-## 定位
+## Role
 
-`qa-report` 负责基于完整测试基线和实际执行结果，输出最终 QA 结论。
+`qa-report` turns the complete test baseline and the actual execution results into the final QA conclusion.
 
-它负责：
+It owns:
 
-- 覆盖摘要
-- 执行 profile 说明
-- 上游风险汇总（review 阶段暴露的风险透传）
-- 本轮修复记录（含熔断升级项）
-- blocker / waiver / skipped 说明
-- 映射漂移检查
-- 发布建议
+- the coverage summary
+- the execution profile statement
+- the upstream risk summary (risks surfaced during review pass through)
+- the fix record for this round (including escalated items)
+- the blocker / waiver / skipped statement
+- the mapping-drift check
+- the release recommendation
 
-它不负责：
+It does not own:
 
-- 重新定义测试范围
-- 用 `quick` 掩盖未完成验证
-- 在缺失覆盖摘要时直接给 Pass
+- redefining the test scope
+- hiding unfinished verification behind `quick`
+- returning Pass while the coverage summary is missing
 
-## 报告落盘路径（强约束）
+## Where the report lands (hard constraint)
 
-最终 QA 报告必须落在：
+The final QA report must land at:
 
 ```
 tests/qa/reports/<feature>/<build-xxx>-qa-report.md
 ```
 
-- `<feature>` 与 `tests/qa/workflows/<feature>.json`、`tests/qa/functional/<feature>/`、`tests/qa/reports/<feature>/` 保持一致
-- `<build-xxx>` 为本次 build 的 tag（例如 `build-0416`），同一 build 只保留一份最终报告
-- 不要把最终报告写到 `tests/qa/functional/<feature>/` 下 —— 该目录是设计与 manifest 的归属；报告统一放 `tests/qa/reports/<feature>/`
-- 传给 `scripts/qa.sh complete report --artifact <path>` 与 `can-close` 的路径必须与本约定一致；现有 feature 路径已按本规则迁移。
+- `<feature>` matches `tests/qa/workflows/<feature>.json`, `tests/qa/functional/<feature>/` and `tests/qa/reports/<feature>/`
+- `<build-xxx>` is the build tag (e.g. `build-0416`); one final report per build
+- do not write the final report under `tests/qa/functional/<feature>/` — that directory owns designs and manifests; reports all live under `tests/qa/reports/<feature>/`
+- the path passed to `scripts/qa.sh complete report --artifact <path>` and to `can-close` must follow this convention; existing features were migrated to it
 
-## 报告核心原则
+## Core principles
 
-### 1. 报告必须区分"完整基线"和"本次执行"
+### 1. The report separates "complete baseline" from "this run"
 
-报告中必须同时写清：
+It must state all of:
 
-- 完整测试基线覆盖面
-- 本次实际执行的 profile
-- 本次未执行项
-- 本次 blocked 项
+- what the complete test baseline covers
+- the profile actually executed
+- what was not executed this round
+- what was blocked this round
 
-### 2. 默认 profile 为 full
+### 2. The default profile is full
 
-- 若执行报告未显式说明 profile，按 `full` 解释
-- 若本次不是 `full/release`，必须写明原因
-- 只有 `quick` 时，不得给出可 close 的最终完成结论
+- with no profile stated in the execution report, `full` applies
+- when the run was not `full/release`, the reason must be written down
+- a `quick`-only run can never close
 
-### 3. 所有优先级 functional case 都必须有归属
+### 3. Every prioritized functional case has an owner
 
-报告中必须能回答：
+The report must answer:
 
-- 所有 functional case 是否已有执行归属
-- 哪些是 `Manual`
-- 哪些是 `Blocked`
-- 哪些仍未自动化
+- does every functional case have an execution owner
+- which ones are `Manual`
+- which ones are `Blocked`
+- which are still not automated
 
-### 4. 覆盖摘要基于 execution-design manifest
+### 4. The coverage summary comes from the execution-design manifest
 
-覆盖摘要的事实来源为 `qa-execution-design` 产出的 machine-readable manifest。
+The facts come from the machine-readable manifest produced by `qa-execution-design`.
 
-至少要汇总：
+Summarise at least:
 
 - `total_functional_cases`
-- `automated_cases`（Playwright + HTTPRunner）
+- `automated_cases` (Playwright + HTTPRunner)
 - `manual_cases`
 - `blocked_cases`
 - `total_key_fields`
 - `covered_key_fields`
 
-如果 manifest 中包含 `field_matrix`，则额外汇总 `manual_key_fields` 和 `blocked_key_fields`。
+When the manifest carries a `field_matrix`, also summarise `manual_key_fields` and `blocked_key_fields`.
 
-## 必填章节
+## Required sections
 
-最终报告必须包含：
+The final report must contain:
 
-1. `测试范围`
-2. `执行 Profile`
-3. `覆盖摘要`
-4. `映射漂移`
-5. `测试执行结果`
-6. `上游风险汇总`
-7. `本轮修复记录`
-8. `未覆盖项与跳过项`
-9. `风险与阻塞项`
-10. `发布结论`
+1. `Test scope`
+2. `Execution profile`
+3. `Coverage summary`
+4. `Mapping drift`
+5. `Test results`
+6. `Upstream risk summary`
+7. `Fix record for this round`
+8. `Uncovered and skipped items`
+9. `Risks and blockers`
+10. `Release verdict`
 
-### 各章节说明
+### Section notes
 
-#### 测试范围
+#### Test scope
 
-写明 feature、input artifacts、tested scope、skipped scope。
+Feature, input artifacts, tested scope, skipped scope.
 
-#### 执行 Profile
+#### Execution profile
 
-写明 requested_profile、effective_profile。默认 profile 为 `full`，若不是 full 必须写明原因。
+Requested profile and effective profile. The default is `full`; anything else needs a reason.
 
-#### 覆盖摘要
+#### Coverage summary
 
-基于 manifest 汇总 functional case 和 key field 的覆盖数字。
+The functional-case and key-field coverage numbers, taken from the manifest.
 
-#### 映射漂移
+#### Mapping drift
 
-对比 functional case 归属条数与实际 test/step 数：
+Compare the number of owned functional cases with the actual test/step count:
 
-- 统计 `tests/qa/functional/` 下当前 feature 模块的 functional case 条数
-- 统计 `tests/e2e/specs/` 下对应模块的 Playwright test 条数
-- 统计 `tests/integration/` 下对应模块的 HTTPRunner step 条数
+- count functional cases in the current feature module under `tests/qa/functional/`
+- count Playwright tests for that module under `tests/e2e/specs/`
+- count HTTPRunner steps for that module under `tests/integration/`
 
-判定结果：
+Verdicts:
 
-| 状态 | 含义 |
+| Status | Meaning |
 | --- | --- |
-| `aligned` | 归属条数 = 实际 test/step 数 |
-| `over-automated` | 实际 > 归属 |
-| `under-automated` | 实际 < 归属 |
+| `aligned` | owned cases = actual tests/steps |
+| `over-automated` | actual > owned |
+| `under-automated` | actual < owned |
 
-`under-automated` 时必须在「风险与阻塞项」中列出缺失的 case ID。
+Under `under-automated`, the missing case ids must appear under "Risks and blockers".
 
-#### 测试执行结果
+#### Test results
 
-Playwright、HTTPRunner、Manual 的执行结果。
+What Playwright, HTTPRunner and manual runs produced.
 
-#### 上游风险汇总
+#### Upstream risk summary
 
-回溯 qa-design-review 和 qa-execution-review 步骤产出的风险项、测试假设、待确认项，逐条标注当前状态：
+Walk back through qa-design-review and qa-execution-review, and mark each risk, test assumption and open question with its current state:
 
-| 风险来源 | 风险描述 | 当前状态 |
+| Source | Risk | Current state |
 | --- | --- | --- |
-| qa-design-review | ... | `已消解` / `仍存在` / `升级` |
-| qa-execution-review | ... | `已消解` / `仍存在` / `升级` |
+| qa-design-review | ... | `resolved` / `open` / `escalated` |
+| qa-execution-review | ... | `resolved` / `open` / `escalated` |
 
-规则：
-- 必须读取 review 步骤的 result.md（如 `02-qa-design-review/result.md`、`02-qa-execution-review/result.md`）
-- `已消解`：开发或测试过程中已验证或修复
-- `仍存在`：未处理但风险可接受，需在报告中说明
-- `升级`：风险扩大或发现新影响，必须进入「风险与阻塞项」
+Rules:
+- read the review step's result.md (`02-qa-design-review/result.md`, `02-qa-execution-review/result.md`)
+- `resolved`: verified or fixed during development or testing
+- `open`: not handled but the risk is acceptable; it must be explained in the report
+- `escalated`: the risk grew or new impact appeared, so it must also appear under "Risks and blockers"
 
-#### 本轮修复记录
+#### Fix record for this round
 
-引用 `05-fix-until-full-green/result.md`，列出本轮修复的失败项：
+Consume `05-fix-until-full-green/result.md` and list the failures fixed this round:
 
-| 失败点 | 修复轮次 | 最终状态 | 说明 |
+| Failure | Fix round | Final state | Notes |
 | --- | --- | --- | --- |
 | ... | 1 | `fixed` | ... |
-| ... | 3 | `escalated` | 3 轮未解决，升级为人工检查 |
+| ... | 3 | `escalated` | unresolved after 3 rounds, escalated to manual check |
 
-最终状态只能是：
-- `fixed`：修复后通过
-- `escalated`：达到 3 次修复上限仍未通过，停止自动修复，升级为人工检查项
-- `blocked`：因环境/依赖等外部原因无法修复
+Final states are limited to:
+- `fixed`: passes after the fix
+- `escalated`: still failing after 3 rounds, automated fixing stops and it becomes a manual check
+- `blocked`: unfixable for external reasons such as environment or dependencies
 
-`escalated` 项必须同时出现在「风险与阻塞项」中，并附上 3 轮修复的摘要记录。
+`escalated` items must also appear under "Risks and blockers", with a summary of all three rounds.
 
-#### 未覆盖项与跳过项
+#### Uncovered and skipped items
 
-用一张表统一呈现：
+One table for all of them:
 
-| 项目 | 原因类型 | 说明 | 风险 | 后续动作 |
+| Item | Reason type | Notes | Risk | Next action |
 | --- | --- | --- | --- | --- |
-| ... | `out_of_scope` | 不在本轮范围 | ... | ... |
-| ... | `blocked` | 环境/依赖阻塞 | ... | ... |
-| ... | `skipped` | profile 不要求 | ... | ... |
-| ... | `manual_only` | 不适合自动化 | ... | ... |
+| ... | `out_of_scope` | outside this round | ... | ... |
+| ... | `blocked` | environment or dependency blocked | ... | ... |
+| ... | `skipped` | the profile does not require it | ... | ... |
+| ... | `manual_only` | not worth automating | ... | ... |
 
-#### 风险与阻塞项
+#### Risks and blockers
 
-汇总所有风险来源：上游 review 升级项、修复熔断升级项、执行 blocker、环境问题等。
+Aggregate every risk source: escalated review items, escalated fix items, execution blockers, environment issues.
 
-#### 发布结论
+#### Release verdict
 
-只使用以下三种结论：`Pass` / `Conditional Pass` / `Fail`
+Only three verdicts: `Pass` / `Conditional Pass` / `Fail`.
 
-## 发布结论规则
+## Verdict rules
 
-### 可以 Pass 的前提
+### What allows Pass
 
-- 至少完成一次 `full` 或 `release`
-- 所有 required 节点已通过
-- 所有关键 blocker 已关闭或被明确接受
-- 覆盖摘要完整
-- 无 `escalated` 修复项
+- at least one `full` or `release` run completed
+- every required node passed
+- every critical blocker is closed or explicitly accepted
+- the coverage summary is complete
+- no `escalated` fix items
 
-### 只能 Conditional Pass 的情况
+### What only allows Conditional Pass
 
-- 存在已接受 waiver
-- 存在可接受的 Manual / Blocked 项
-- 存在 `escalated` 修复项但业务方明确接受风险
-- 上游 review 风险中有 `仍存在` 项但影响可控
+- an accepted waiver exists
+- acceptable manual / blocked items exist
+- `escalated` fix items exist but the business side explicitly accepts the risk
+- upstream review risks remain `open` with controlled impact
 
-### 必须 Fail 的情况
+### What forces Fail
 
-- 只有 `quick`
-- 覆盖摘要缺失
-- 关键 blocker 未关闭
-- required manual checks 未完成
-- 存在未被接受的 `escalated` 修复项
-- final report 无法解释关键未覆盖项
+- `quick` only
+- the coverage summary is missing
+- critical blockers are not closed
+- required manual checks are incomplete
+- an unaccepted `escalated` fix item exists
+- the final report cannot explain a critical uncovered area
 
-## 完成检查清单
+## Completion checklist
 
-- 已声明 `requested_profile` 与 `effective_profile`
-- 已说明默认 profile 为 `full`
-- 已给出覆盖摘要
-- 已执行映射漂移检查
-- 已回溯上游 review 风险并逐条标注状态
-- 已列出本轮修复记录（含 escalated 项）
-- 已说明所有未覆盖项与跳过项（含 reason_type）
-- 已明确 release decision
-- 未把 `quick` 当成完成依据
-- **报告含断言强度 lint 摘要**：mode + 与 baseline 的差值。`scripts/qa.sh can-close` 自动跑 3 条最小 lint，详见 [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §4。
+- `requested_profile` and `effective_profile` are stated
+- the default profile `full` is explained
+- the coverage summary is present
+- the mapping-drift check ran
+- upstream review risks are walked back and each carries a state
+- the fix record lists this round, escalated items included
+- every uncovered and skipped item carries a reason type
+- the release decision is explicit
+- `quick` was not used as a completion basis
+- **the report carries the assertion-strength lint summary**: the mode plus the delta against the baseline. `scripts/qa.sh can-close` runs the three minimal lint rules; see [`../../references/core/assertion-strength.md`](../../references/core/assertion-strength.md) §4.

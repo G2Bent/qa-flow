@@ -5,47 +5,47 @@ description: Use when reviewed Playwright and HTTPRunner automation assets need 
 
 # qa-execution
 
-## 定位
+## Role
 
-`qa-execution` 负责执行自动化资产并收集结果。
+`qa-execution` runs the automation assets and collects the results.
 
-本阶段只负责：
+This stage only owns:
 
-- 按 profile 执行
-- 汇总 pass / fail / skipped / blocked
-- 输出执行报告
+- running per profile
+- summarising pass / fail / skipped / blocked
+- producing the execution report
 
-本阶段不负责：
+This stage does not own:
 
-- 重新设计测试用例
-- 重新决定自动化归属
-- 用 `quick` 替代完成标准
+- redesigning cases
+- re-deciding automation ownership
+- substituting `quick` for the completion standard
 
-## 执行 Profile 规则
+## Execution profile rules
 
-### 默认规则
+### Defaults
 
-- 未显式指定 profile 时，默认使用 `full`
-- `quick` 必须显式 opt-in
-- `release` 必须显式指定
+- with no explicit profile, `full` applies
+- `quick` must be explicitly opted in
+- `release` must be named explicitly
 
-### profile 定义
+### Definitions
 
-Profile 详细定义见 `qa-skill/SKILL.md`。
+See `qa-skill/SKILL.md` for the full profile definitions.
 
-## 执行输入
+## Inputs
 
-执行前必须具备：
+Before executing, all of these must exist:
 
-- 已 review 的 execution design
-- 已落地的自动化资产
-- 已回填的 manifest
-- 明确的 execution profile
-  - 未传时按 `full`
+- a reviewed execution design
+- automation assets already written
+- a filled-in manifest
+- an explicit execution profile
+  - `full` when none was passed
 
-## 执行输出
+## Outputs
 
-必须输出执行报告，至少包含：
+The execution report must contain at least:
 
 - `requested_profile`
 - `effective_profile`
@@ -57,56 +57,56 @@ Profile 详细定义见 `qa-skill/SKILL.md`。
 - `waivers`
 - `summary`
 
-## 硬性规则
+## Hard rules
 
-### 1. quick 不能作为 close gate 依据
+### 1. quick never justifies a close gate
 
-若本次执行 profile 为 `quick`：
+When the run profile is `quick`:
 
-- 可以用于开发中反馈
-- 不能直接进入 close gate
-- 后续仍需至少一次 `full` 或 `release`
+- it may serve as feedback during development
+- it cannot go straight to the close gate
+- at least one `full` or `release` run is still required
 
-### 2. full 默认要求覆盖所有 covered 自动化项
+### 2. full covers every covered automation item by default
 
-若 profile 为 `full`：
+When the profile is `full`:
 
-- 所有 `field_matrix.status=covered` 且 profile 命中的自动化项都应执行
-- 若未执行，必须记录为 `skipped` 并说明原因
+- every automation item with `field_matrix.status=covered` that the profile selects must run
+- anything not run is recorded as `skipped` with a reason
 
-### 3. release 必须补 required manual checks
+### 3. release adds the required manual checks
 
-若 profile 为 `release`：
+When the profile is `release`:
 
-- 除 `full` 自动化外，还必须补充 required manual checks
-- 未完成 manual checks，不得给出最终放行结论
+- beyond `full` automation, the required manual checks must be completed
+- without them, no final release conclusion may be given
 
-### 4. full profile 默认包含 Lighthouse 阶段（硬约束）
+### 4. full always includes the Lighthouse stage (hard constraint)
 
-权威规则见 [`../../references/core/performance-monitoring.md`](../../references/core/performance-monitoring.md) §4。`full` profile 三阶段执行顺序：
+The authoritative rule is [`../../references/core/performance-monitoring.md`](../../references/core/performance-monitoring.md) §4. `full` runs three stages in this order:
 
-1. HTTPRunner（含 rt 断言）
+1. HTTPRunner (with rt assertions)
 2. Playwright e2e
-3. **Lighthouse**：`cd tests/performance/lighthouse && LH_FEATURE=<feature_slug> npm run audit`
+3. **Lighthouse**: `cd tests/performance/lighthouse && LH_FEATURE=<feature_slug> npm run audit`
 
-第 3 阶段失败不立即中止——必须把结果（含失败明细）收口进执行报告的 `## §Lighthouse 性能监控` 子节，否则 close-gate 的 [CLOSE-GATE-11] 会拒绝。`quick` profile 跳过 lighthouse；`release` 与 `full` 同。
+A failure in stage 3 does not abort the run — the result, failure detail included, must be folded into the execution report's `## §Lighthouse 性能监控` subsection, otherwise [CLOSE-GATE-11] refuses. `quick` skips Lighthouse; `release` behaves like `full`.
 
-`LH_FEATURE` 过滤后 0 个页面时：要么补 `pages.<feature_slug>.ts` 登记，要么在执行报告里写 `LH_OPT_OUT: <理由>` 标记。
+When `LH_FEATURE` selects zero pages: either register pages in `pages.<feature_slug>.ts` or write an `LH_OPT_OUT: <reason>` marker into the execution report.
 
-### 5. full/release 必产出可视化 HTML 报告并发布（硬约束）
+### 5. full/release must produce and publish the visual HTML report (hard constraint)
 
-权威契约见 [`references/html-report.md`](references/html-report.md)（result.md 数据契约 / 生成 / 发布 / 自检），骨架用 [`templates/result-template.md`](templates/result-template.md) 填空。要点：
+The contract lives in [`references/html-report.md`](references/html-report.md) (result.md data contract / generation / publishing / self-check); start from [`templates/result-template.md`](templates/result-template.md) and fill it in. The essentials:
 
-- 执行报告（result.md）按契约写全 → `scripts/qa-html-report.py` 确定性渲染 → 发布到可访问 URL 并回写 result.md。**禁止手搓 HTML**。
-- 报告含三处条数对账（端到端失败 / 接口失败−rt / Skip），任一不齐渲染橙色警告；close-gate 的 [CLOSE-GATE-12] 会机械拦截"无 HTML / 有对账警告 / 有无截图占位 / 无上传链接且无 UPLOAD_BLOCKED"。
-- 面向人的描述（关键发现 / 不通过的预期 / Skip 说明 / 判断列）一律端到端人话，原始断言文案只留在 `## 失败摘要` 给 Step 05/06。
+- write the execution report (result.md) to contract → `scripts/qa-html-report.py` renders it deterministically → publish to a reachable URL and write it back into result.md. **Hand-written HTML is forbidden**.
+- the report reconciles three counts (end-to-end failures / API failures minus rt / skipped); any mismatch renders an orange warning, and [CLOSE-GATE-12] mechanically rejects "no HTML / reconciliation warning / missing-screenshot placeholder / no upload link and no UPLOAD_BLOCKED".
+- everything written for humans (key findings / failing expectations / skip notes / verdict columns) is plain end-to-end language; raw assertion copy stays in `## 失败摘要` for steps 05/06.
 
-## 完成检查清单
+## Completion checklist
 
-- 本次执行 profile 已声明
-- 若未声明，已按 `full` 处理
-- 所有执行结果已归档到执行报告
-- `quick` 未被误表述为完成依据
-- `full/release` 才能进入最终 close gate
-- `full` / `release` profile 时执行报告含 `## §Lighthouse 性能监控` 子节（或 `LH_OPT_OUT: <理由>` 替代标记）
-- 可视化 HTML 报告已按 [`references/html-report.md`](references/html-report.md) §6 自检：生成器产出、无对账警告、无"无截图"占位、已上传且 download_url 回写 result.md
+- the execution profile is declared
+- if it was not declared, `full` was applied
+- every result is folded into the execution report
+- `quick` was not described as a completion basis
+- only `full/release` may enter the final close gate
+- for `full` / `release`, the report carries the `## §Lighthouse 性能监控` subsection (or the `LH_OPT_OUT: <reason>` marker instead)
+- the visual HTML report passed the self-check in [`references/html-report.md`](references/html-report.md) §6: produced by the generator, no reconciliation warning, no missing-screenshot placeholder, uploaded with its download_url written back into result.md

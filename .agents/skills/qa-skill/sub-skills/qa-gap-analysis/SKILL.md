@@ -1,33 +1,35 @@
 ---
 name: qa-gap-analysis
-description: QA 差异分析。测试用例设计之前的第一步：先判定需求类型（产品需求 / 技术需求，判不出来必须问人），把需求落库到 product/prds/ 对应子目录并编号条款，再比对规格与实现、设计稿、历史知识库，输出差异清单、风险与待确认项。
+description: QA gap analysis. The first step before any case design: classify the requirement (product or technical — ask a human when unclear), record it under product/prds/ and number its clauses, then compare spec against implementation, design references and historical knowledge to produce the gap list, risks and open questions.
 ---
 
-# QA 差异分析
+# QA gap analysis
 
-QA 流程的最前置环节。写任何测试用例之前，先把**需求本身**变成一份可追溯、可编号、可判定的文件，再找出规格与实现之间的差距、模糊点和历史风险。
+The earliest stage of the flow. Before writing a single case, turn **the requirement itself** into a
+traceable, numbered, decidable document, then find the gaps, ambiguities and historical risks between
+spec and implementation.
 
-## 何时使用
+## When to use it
 
-- QA 介入前，需要对齐需求（PRD 或技术方案）与实现/设计的一致性
-- 需要识别哪些需求细节尚未在实现或设计中落地
-- 需要基于历史知识库补充当前需求的潜在风险点
-- 准备测试用例前，需要先整理「不确定项」和「待确认项」
+- before QA steps in, to align requirement (PRD or technical proposal) with implementation and design
+- to identify requirement detail that never landed in implementation or design
+- to bring in historical risk for this requirement from the knowledge base
+- to collect "unknowns" and "open questions" before case design starts
 
-## 职责范围
+## Scope
 
-负责：
+Owns:
 
-- **判定需求类型并落库**（`product/prds/`），把需求整理成带编号的条款
-- 比对需求规格与实现 / 设计稿，找出不一致、缺失或模糊的部分
-- 识别规格中已描述但实现对不上的交互状态、边界规则、错误处理
-- 识别实现中出现但规格未定义的行为（隐式行为，技术需求下尤其多）
-- 基于历史知识库，识别同类功能的已知风险点和历史缺陷模式
-- 产出一份可供确认的差异清单
+- **classifying the requirement and recording it** (`product/prds/`), turning it into numbered clauses
+- comparing the requirement against implementation and design references, and naming what is missing, inconsistent or vague
+- identifying interaction states, boundary rules and error handling the spec describes but the implementation ignores
+- identifying behavior present in the implementation but absent from the spec (implicit behavior, common in technical requirements)
+- using the historical knowledge base to surface known risks and defect patterns for similar features
+- producing a gap list the requester can confirm
 
-不负责：写用例（`qa-case-design`）、Preflight 环境检查（`qa-skill` 总控）、评审用例（`qa-design-review`）。
+Does not own: writing cases (`qa-case-design`), preflight environment checks (`qa-skill`), reviewing cases (`qa-design-review`).
 
-## 节点入口
+## Node entry
 
 ```bash
 scripts/qa.sh enter <feature> gap-analysis
@@ -35,232 +37,247 @@ scripts/qa.sh enter <feature> gap-analysis
 
 ---
 
-## 第零步：判定需求类型（不确定就问，不许猜）
+## Step zero: classify the requirement (ask when unsure, never guess)
 
-只有两种类型，走两套不同的比对逻辑：
+There are only two kinds, and they run different comparison logic:
 
-| 类型 | 定义 | 典型输入 | 判定基线 | 落库位置 |
+| Kind | Definition | Typical input | Baseline | Where it lands |
 |---|---|---|---|---|
-| **产品需求** | 描述「用户要什么」 | PRD、需求文档、用户故事、验收标准 | 产品意图 + 验收标准 | `product/prds/product/<feature>.md` |
-| **技术需求** | 描述「系统要变成什么样」 | 技术方案、ADR / RFC、接口契约变更、重构、性能与安全治理、依赖升级 | 技术规格 + 契约 | `product/prds/technical/<feature>.md` |
+| **Product requirement** | describes what the user wants | PRD, requirement doc, user story, acceptance criteria | product intent + acceptance criteria | `product/prds/product/<feature>.md` |
+| **Technical requirement** | describes what the system must become | technical proposal, ADR / RFC, API contract change, refactor, performance or security governance, dependency upgrade | technical spec + contract | `product/prds/technical/<feature>.md` |
 
-判定依据看**提出方与判定标准**，不是看文档标题：
+Judge by **who raised it and what decides acceptance**, not by the document title:
 
-- 提出方是 PM / 业务 / 客服 / 运营，判定标准是「用户是否满意」→ 产品需求
-- 提出方是研发 / 架构 / 运维 / 安全，判定标准是「系统行为是否符合规格」→ 技术需求
-- 混合需求（如「加一个埋点」既有产品意图又有技术约束）→ 按**验收标准由谁定**归类，在文档里注明混合部分
+- raised by PM / business / support / operations, accepted on "is the user happy" → product requirement
+- raised by engineering / architecture / SRE / security, accepted on "does the system match the spec" → technical requirement
+- mixed (e.g. "add analytics" with both product intent and technical constraints) → classify by **who sets the acceptance criteria**, and note the mixed part in the document
 
-**判不出来必须问，且一次问清三件事**（不要分三轮挤牙膏）：
+**When you cannot tell, ask — and ask all three things at once** (do not drip-feed over three rounds):
 
-1. 这份需求是产品侧提的还是技术侧提的？谁负责验收？
-2. 有没有验收标准（Acceptance Criteria）？谁定？
-3. 判定基线以文档为准，还是以接口契约 / 代码实现为准？
+1. Was this raised by the product side or the technical side? Who accepts it?
+2. Are there acceptance criteria? Who defines them?
+3. Is the baseline the document, or the API contract / code?
 
-禁止行为：
+Forbidden:
 
-- ❌ 猜一个类型就往下做
-- ❌ 两种模板各写一份「保险」
-- ❌ 用「有 PRD 就产品、没 PRD 就技术」这种错误推断（技术需求完全可能有正式文档；产品需求也经常只有工单）
+- guessing a kind and moving on
+- writing both templates "to be safe"
+- inferring from the presence of a PRD (technical requirements often have formal docs; product requirements often only have a ticket)
 
-**类型确认是硬前置**：确认前不写用例、不建模、不进入下一节点。类型与落库路径会在 `scripts/qa.sh complete` 时被机器校验。
-
----
-
-## 第一步：需求落库 + 条款编号
-
-无论对方给的是正式文档、工单、会议纪要、聊天记录还是口头描述，**都先落库**，再分析。
-
-1. 在对应目录建文件：`product/prds/{product|technical}/<feature-slug>.md`
-2. 文件头写元信息（`qa.sh` 会读，缺了 `complete` 不通过）：
-
-```md
-- 需求类型：产品需求        ← 只能是「产品需求」或「技术需求」
-- 需求来源：<原始链接 / 工单号 / 会议纪要 / 对话记录>
-- 落库日期：<YYYY-MM-DD>
-- 判定基线：<PRD 章节 / 接口契约 / 设计稿 / 代码 diff>
-```
-
-3. 原始材料原样保留（便于对账），并补一层**带编号的条款**。编号前缀有约定，引擎会按它统计覆盖率与引用关系：
-
-   - 产品需求用 `AC-n`（验收标准）或 `US-n`（用户故事）
-   - 技术需求用 `SPEC-n`
-   - 流程型需求可用 `FLOW-x`，其余通用需求可用 `REQ-n`
-
-产品需求：
-
-```
-AC-01 输入已过期优惠码时，结算页展示「优惠码已失效」，金额不变
-AC-02 优惠码与会员折扣可叠加，抵扣上限为订单金额的 30%
-```
-
-技术需求：
-
-```
-SPEC-01 /orders 的 status 字段允许为空，空值等价于「未知」，前端按灰色标签展示
-SPEC-02 列表查询 P95 < 800ms，超时阈值 3s，超时返回 504 并带 retry-after
-```
-
-条款必须**能一句话判定真假**。「支持优惠码」不是条款，「过期优惠码提交后金额不变且展示失效提示」才是。
-
-> 没有正式需求文档时不是跳过落库，而是落一份**整理稿**：文件里注明「本文档由 QA 整理，非原始需求文档」，来源逐条标注，缺什么写进待确认项。
+**The classification is a hard prerequisite**: no cases, no modeling, no next node before it is confirmed.
+`scripts/qa.sh complete` verifies both the kind and where the requirement was recorded.
 
 ---
 
-## 第二步：比对（按类型选模板）
+## Step one: record the requirement and number its clauses
 
-### A. 产品需求：三条比对线
+Whatever arrives — a formal document, a ticket, meeting minutes, a chat log or a verbal description —
+**record it first**, then analyse.
 
-**A1. 需求 → 设计稿**，逐项检查六个维度：
+1. Create the file in the matching directory: `product/prds/{product|technical}/<feature-slug>.md`
+2. Write the metadata header (`qa.sh` reads it; without it `complete` fails):
 
-1. **功能点覆盖**：每条条款是否都有对应的 UI 状态或交互说明
-2. **边界规则落地**：最大值、最小值、禁用条件、拦截规则是否有对应页面状态
-3. **错误处理**：错误态、空态、Loading 态是否都有设计
-4. **字段语义一致性**：字段名称、口径、展示格式是否一致
-5. **操作流程一致性**：描述的用户路径与设计稿交互流程是否一致
-6. **权限与角色**：权限规则是否体现为禁用 / 隐藏 / 提示状态
+```md
+- Requirement type: product        <- only product or technical
+- Requirement source: <original link / ticket id / minutes / chat log>
+- Recorded on: <YYYY-MM-DD>
+- Baseline: <PRD section / API contract / design reference / code diff>
+```
 
-**A2. 设计稿 → 需求**（反向）：设计里出现但需求没定义规则的（hover/选中/禁用态、空态文案、分页排序默认值、Toast 文案），标为「设计补充项」——当前只有设计侧定义。
+3. Keep the raw material verbatim for later reconciliation, and add a layer of **numbered clauses**. The
+   prefixes are meaningful — the engine counts coverage and references by them:
 
-**A3. 历史知识库**：按 domain / entity / capability 检索同类功能的历史缺陷、已知数据正确性风险、接口字段历史异常模式、回归点，找出「历史踩过、这次需求没写」的风险。
+   - product requirements use `AC-n` (acceptance criteria) or `US-n` (user story)
+   - technical requirements use `SPEC-n`
+   - process-style requirements may use `FLOW-x`, anything else `REQ-n`
 
-### B. 技术需求：三条比对线
+Product requirement:
 
-**B1. 规格 → 实现**：逐条条款对代码。最常见的不一致：
+```
+AC-01 submitting an expired coupon shows "coupon expired" on checkout and leaves the total unchanged
+AC-02 a coupon stacks with the member discount, capped at 30% of the order total
+```
 
-- 契约说可空、实现按非空处理
-- 文档写超时 3s、常量是 5s
-- 错误码表定义了 6 个，实现只抛 4 个
-- 幂等键、重试策略、限流阈值写了但没落地
+Technical requirement:
 
-**B2. 实现 → 规格**（反向）：代码里有但规格没写的行为 —— 兜底默认值、隐式类型转换、吞异常、静默降级、feature flag 分支。这类是技术需求最大的风险源：**没人定义过它，所以没人测过它**。
+```
+SPEC-01 the status field of /orders may be empty; empty means "unknown" and renders as a grey tag
+SPEC-02 list queries stay under 800ms p95, timeout at 3s, respond 504 with retry-after on timeout
+```
 
-**B3. 兼容性与回归面**：谁依赖这次改动？
+A clause must be **decidable in one sentence**. "Supports coupons" is not a clause; "submitting an
+expired coupon leaves the total unchanged and shows the expiry notice" is.
 
-- 调用方清单（内部服务 / 前端 / 外部集成）
-- 数据兼容（存量数据是否满足新约束、迁移是否可回滚）
-- 协议兼容（字段新增/删除/改语义，旧客户端怎么办）
-- 历史知识库里该模块曾经的故障模式
-
-**技术需求必须显式声明两条风险**（写进差异清单的风险段，不许省）：
-
-1. 「无产品侧验收标准，本轮只验证技术规格与契约，不判定用户预期是否满足」
-2. 「回归面基于 diff 与调用方推导，非完整依赖分析，可能漏掉隐式调用方」
+> With no formal requirement document, do not skip recording — write a **compiled draft** that states
+> "this document was compiled by QA, it is not the original requirement", annotates every source and
+> lists what is missing under open questions.
 
 ---
 
-## 输出格式
+## Step two: compare (pick the template by kind)
 
-差异分析报告写到 `tests/qa/<feature>/gap-analysis/` 下（`--artifact` 指向它）。章节层级是硬性的：`差异清单` / `风险` / `待确认项` 必须是 **`##` 二级标题**（写成 `###` 引擎匹配不到）。
+### A. Product requirement: three comparison lines
 
-### 产品需求版
+**A1. Requirement → design references**, checking six dimensions:
+
+1. **Feature coverage**: does every clause have a matching UI state or interaction description
+2. **Boundary rules**: do maximum, minimum, disabled conditions and blocking rules map to a page state
+3. **Error handling**: are error, empty and loading states designed
+4. **Field semantics**: names, definitions and display formats consistent
+5. **Flow consistency**: the described user path matches the interaction flow in the design
+6. **Permissions and roles**: do permission rules surface as disabled / hidden / notice states
+
+**A2. Design references → requirement** (reverse): things the design defines that the requirement never
+authorized (hover/selected/disabled states, empty-state copy, default paging and sort, toast copy) are
+marked "design addition" — defined on one side only.
+
+**A3. Historical knowledge base**: search by domain / entity / capability for past defects in similar
+features, known data-correctness risks, historical field anomalies and regression points — the risks
+that bit us before and are missing from this requirement.
+
+### B. Technical requirement: three comparison lines
+
+**B1. Spec → implementation**: clause by clause against the code. The usual mismatches:
+
+- the contract says nullable, the implementation treats it as required
+- the doc says 3s timeout, the constant is 5s
+- the error table defines six codes, the implementation throws four
+- idempotency keys, retry policy and rate limits are documented but not implemented
+
+**B2. Implementation → spec** (reverse): behavior in the code the spec never defines — fallback
+defaults, implicit casts, swallowed exceptions, silent degradation, feature-flag branches. This is the
+largest risk source for a technical requirement: **nobody defined it, so nobody tested it**.
+
+**B3. Compatibility and regression surface**: who depends on this change?
+
+- caller list (internal services / frontend / external integrations)
+- data compatibility (does existing data satisfy the new constraints, is the migration reversible)
+- protocol compatibility (fields added/removed/redefined, what happens to old clients)
+- historical failure modes for this module from the knowledge base
+
+**A technical requirement must state two risks explicitly** (in the risk section, never omitted):
+
+1. "No product-side acceptance criteria; this round verifies the technical spec and contract only, not whether user expectations are met"
+2. "The regression surface is derived from the diff and its callers, not a complete dependency analysis; implicit callers may be missing"
+
+---
+
+## Output format
+
+Write the gap analysis to `tests/qa/<feature>/gap-analysis/` (`--artifact` points there). The section
+levels are hard requirements: `Gap list` / `Risks` / `Open questions` must be **`##` headings**
+(written as `###` the engine will not match them).
+
+### Product version
 
 ```md
-## 需求元信息
+## Requirement metadata
 
-- 需求类型：产品需求
-- 需求来源：product/prds/product/<feature>.md
-- 落库日期：<YYYY-MM-DD>
-- 判定基线：<PRD 版本 / 设计稿版本>
+- Requirement type: product
+- Requirement source: product/prds/product/<feature>.md
+- Recorded on: <YYYY-MM-DD>
+- Baseline: <PRD version / design version>
 
-## 差异清单
+## Gap list
 
-### 1. 需求已定义、设计稿未覆盖的点
-| 编号 | 来源（条款） | 内容描述 | 影响判断 | 建议处理方式 |
+### 1. Defined in the requirement, missing from the design
+| ID | Source (clause) | What | Impact | Suggested handling |
 
-### 2. 设计稿出现、需求未定义规则的点
-| 编号 | 来源（设计稿元素） | 内容描述 | 当前假设 | 是否需要确认 |
+### 2. Present in the design, no rule in the requirement
+| ID | Source (design element) | What | Current assumption | Needs confirmation |
 
-### 3. 需求与设计稿存在不一致的点
-| 编号 | 需求描述 | 设计稿描述 | 差异说明 | 建议以哪方为准 |
+### 3. Requirement and design disagree
+| ID | Requirement | Design | Difference | Which one should win |
 
-### 4. 历史知识库识别的潜在风险
-| 编号 | 历史来源 | 风险描述 | 本次是否覆盖 | 建议处理方式 |
+### 4. Risks found in the historical knowledge base
+| ID | Historical source | Risk | Covered this round | Suggested handling |
 
-## 风险
+## Risks
 
-### 覆盖缺口
-- <列出本轮不覆盖的部分与原因，禁止只写「无」>
+### Coverage gaps
+- <what this round does not cover and why; "none" alone is forbidden>
 
-### 历史风险未覆盖项
-- <…>
+### Historical risks not covered
+- <...>
 
-## 待确认项
+## Open questions
 
-- 需要 PM 确认：<…>
-- 需要设计确认：<…>
-- 需要研发确认：<…>
+- for the PM: <...>
+- for design: <...>
+- for engineering: <...>
 
-## 对后续用例设计的影响
+## Impact on case design
 
-- 已可直接写用例：<AC-xx…>
-- 需先确认后再写：<…>
-- 作为测试假设处理：<…>
+- ready to write: <AC-xx...>
+- wait for confirmation: <...>
+- treat as test assumptions: <...>
 ```
 
-### 技术需求版
+### Technical version
 
 ```md
-## 需求元信息
+## Requirement metadata
 
-- 需求类型：技术需求
-- 需求来源：product/prds/technical/<feature>.md
-- 落库日期：<YYYY-MM-DD>
-- 判定基线：<接口契约 / 技术方案 / 代码 diff>
+- Requirement type: technical
+- Requirement source: product/prds/technical/<feature>.md
+- Recorded on: <YYYY-MM-DD>
+- Baseline: <API contract / technical proposal / code diff>
 
-## 差异清单
+## Gap list
 
-### 1. 规格已定义、实现未覆盖
-| 编号 | 规格来源（条款） | 要求 | 实际实现 | 影响 | 建议处理 |
+### 1. Defined in the spec, missing from the implementation
+| ID | Spec source (clause) | Required | Actual implementation | Impact | Suggested handling |
 
-### 2. 实现出现、规格未定义（隐式行为）
-| 编号 | 代码位置 | 实际行为 | 为什么风险高 | 建议（补规格 / 加测试 / 改实现） |
+### 2. Present in the implementation, undefined in the spec (implicit behavior)
+| ID | Code location | Actual behavior | Why the risk is high | Suggestion (amend spec / add test / change code) |
 
-### 3. 规格与实现不一致（最高优先级）
-| 编号 | 规格说法 | 实现做法 | 差异 | 以哪方为准 | 建议 |
+### 3. Spec and implementation disagree (highest priority)
+| ID | Spec says | Code does | Difference | Which one should win | Suggested handling |
 
-## 风险
+## Risks
 
-- 风险声明 1：无产品侧验收标准，本轮只验证技术规格与契约，不判定用户预期是否满足
-- 风险声明 2：回归面基于 diff 与调用方推导，非完整依赖分析，可能漏掉隐式调用方
-- 兼容性未覆盖项：<依赖方 / 存量数据 / 旧客户端>
+- Risk 1: no product-side acceptance criteria; this round verifies the technical spec and contract only
+- Risk 2: the regression surface is derived from the diff and callers, not a complete dependency analysis
+- Compatibility gaps: <dependents / existing data / old clients>
 
-### 兼容性与回归面
-| 编号 | 依赖方 | 依赖内容 | 本次改动影响 | 需要的回归验证 |
+### Compatibility and regression surface
+| ID | Dependent | What it depends on | Impact of this change | Regression to run |
 
-## 待确认项
+## Open questions
 
-- 需要研发确认：<…>
-- 需要架构 / 运维确认：<…>
+- for engineering: <...>
+- for architecture / SRE: <...>
 
-## 对后续用例设计的影响
+## Impact on case design
 
-- 已可直接写用例：<SPEC-xx…>
-- 需先确认后再写：<…>
+- ready to write: <SPEC-xx...>
+- wait for confirmation: <...>
 ```
 
-## 完成标准
+## Completion criteria
 
-以下全部满足才可 `complete`：
+`complete` only passes when all of these hold:
 
-- [ ] **需求类型已确认**（用户明确回答，不是推断），且与落库目录一致
-- [ ] 需求文档已落库到 `product/prds/{product|technical}/<feature>.md`，文件头四项元信息齐全
-- [ ] 条款已编号，且每条可一句话判定真假
-- [ ] 按对应模板完成全部比对线（产品三条 / 技术三条）
-- [ ] 差异清单、风险段、待确认项三节齐备
-- [ ] 技术需求已显式声明两条风险
-- [ ] 差异清单已交用户查看
+- [ ] **the requirement kind is confirmed** (the requester answered; not inferred) and matches the directory
+- [ ] the requirement is recorded under `product/prds/{product|technical}/<feature>.md` with all four metadata fields
+- [ ] clauses are numbered and each is decidable in one sentence
+- [ ] every comparison line for that kind ran (three for product / three for technical)
+- [ ] gap list, risks and open questions are all present
+- [ ] a technical requirement states its two risks explicitly
+- [ ] the gap list was shown to the requester
 
-然后：
+Then:
 
 ```bash
 scripts/qa.sh complete <feature> gap-analysis --artifact tests/qa/<feature>/gap-analysis/<name>.md
 ```
 
-`complete` 会校验：三节是否齐备、`需求类型` 是否合法、`需求来源` 指向的需求文件是否真实存在且落在正确子目录。任一不满足即拒绝。
+`complete` verifies: the three sections exist, the requirement type is legal, and the requirement
+source points at a real file inside the matching subdirectory. Any failure is refused.
 
-## 后续流程
+## What comes next
 
-进入 `qa-case-design`。对「待确认」项的处理：
+Enter `qa-case-design`. Handling of open items:
 
-- 需确认才能写用例的：等确认结果，不要先写再改
-- 可作为测试假设处理的：在用例里显式标注假设依据与出处条款
+- items that need confirmation before cases: wait for the answer, do not write first and repair later
+- items treated as test assumptions: mark the assumption and its source clause inside the case
