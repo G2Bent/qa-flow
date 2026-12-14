@@ -4,10 +4,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-# qa-doctor 装完依赖后，子进程（baseline / derive-obligations 等）应当用同一个解释器。
+# After qa-doctor installs dependencies, subprocesses (baseline / derive-obligations, ...) should use the same interpreter.
 export QA_FLOW_ROOT="$ROOT_DIR"
 
-# 可选配置文件 qa.env（bash 语法）。存在即加载；外部已导出的环境变量优先于文件里的值。
+# Optional config file qa.env (bash syntax). Loaded when it exists; exported variables win over the file.
 if [ -f "$ROOT_DIR/qa.env" ]; then
   _qa_env_pre="$(export -p)"
   set -a
@@ -68,10 +68,10 @@ Usage:
   scripts/qa.sh complete <feature> <node> --artifact <path> [--artifact <path> ...] [--manifest <path>] [--profile <quick|full|release>] [--decision <Pass|Revise|Blocked>] [--frontend] [--backend]
 
 Rules:
-  - gap-analysis requires 需求落库 (product/prds/{product|technical}/<feature>.md) +
-    a gap analysis document declared with 需求类型 / 需求来源 / 判定基线 (G1/G2: 条款编号 + 非占位章节)
+  - gap-analysis requires the requirement to be recorded (product/prds/{product|technical}/<feature>.md) +
+    a gap analysis declaring requirement type / source / baseline (G1/G2: clause ids + non-placeholder sections)
   - behavior-model requires 00-behavior-model.yaml and must derive >0 obligations
-  - case-design requires a functional case document (G1 + obligation 全覆盖或显式豁免)
+  - case-design requires a functional case document (G1 + obligations fully covered or explicitly waived)
   - case-design / execution-design require --author (or QA_AUTHOR): review nodes
     compare the reviewer against it, so "who wrote it" must be on record
   - case-review-design requires a review document, --reviewer, and --decision
@@ -162,13 +162,13 @@ EOF
 Usage:
   scripts/qa.sh check-review <feature> <node> --artifact <path> --reviewer <id> [--decision <Pass|Revise|Blocked>]
 
-只校验评审文档，不推进状态机。校验三件事：
-  1. --reviewer 必填，且不能等于被审节点（case-design / execution-design）的作者
-  2. ## 检查项 表每一行都要带证据指针（文件:行 / TC-xxx / cmd: <可复跑命令>）
-  3. ## 评审发现 声明零发现时，必须写明查证范围（至少 3 处证据）
+Validates the review documents only; it does not advance the state machine. Three things are checked:
+  1. --reviewer is required and must differ from the reviewed node's author (case-design / execution-design)
+  2. every row of the `## Checklist` table carries an evidence pointer (file:line / TC-xxx / cmd: <rerunnable command>)
+  3. when `## Findings` declares zero findings, the checked scope must be stated (at least 3 evidence points)
 
-文档里写 `- 评审人: <id>`，且必须与 --reviewer 一致。
-模板：assets/case-review-template.md
+The document writes `- Reviewer: <id>`, and it must equal --reviewer.
+Template: assets/case-review-template.md
 EOF
       ;;
     *)
@@ -182,8 +182,8 @@ fail() {
   exit 1
 }
 
-# 解释器选择：QA_PYTHON > .venv > 系统 python3。
-# 有了这一步，「建了 venv 但忘了 source」不会再变成一个坑——qa.sh 自己会用它。
+# Interpreter selection: QA_PYTHON > .venv > system python3.
+# With this step, "created a venv but forgot to source it" is no longer a trap — qa.sh uses it itself.
 pick_python() {
   if [ -n "${QA_PYTHON:-}" ] && [ -x "${QA_PYTHON}" ]; then
     echo "${QA_PYTHON}"
@@ -218,7 +218,7 @@ from typing import Any
 CMD = sys.argv[1]
 ROOT = Path(sys.argv[2])
 
-# 会被环境卡住的节点：进节点前先查一次，缺东西当场说清楚，而不是跑到一半失败。
+# Nodes the environment can block: checked once before entering, so a gap is reported up front instead of failing halfway.
 PREFLIGHT_TARGETS = {"automation": "automation", "execution": "execution"}
 
 
@@ -244,15 +244,15 @@ def env_preflight(node: str) -> None:
     fixes = [f"{it['name']}：{it['fix']}" for it in blocking]
     if os.environ.get("QA_STRICT_ENV") == "1":
         fail(
-            f"Node: {node}\n环境未就绪（QA_STRICT_ENV=1）",
-            [f"缺少 {len(blocking)} 项：{names}"] + fixes,
-            [f"scripts/qa.sh doctor --for {target} --install", "或导出 QA_STRICT_ENV=0 允许在别处执行后再回填产物"],
+            f"Node: {node}\nenvironment is not ready (QA_STRICT_ENV=1)",
+            [f"{len(blocking)} item(s) missing: {names}"] + fixes,
+            [f"scripts/qa.sh doctor --for {target} --install", "or export QA_STRICT_ENV=0 to run elsewhere and backfill artifacts"],
         )
-    print(f"  ⚠ 环境自检：{node} 阶段还缺 {len(blocking)} 项 —— {names}")
+    print(f"  ! environment check: {node} still misses {len(blocking)} item(s) — {names}")
     for line in fixes:
         print(f"     - {line}")
-    print(f"     补齐：scripts/qa.sh doctor --for {target} --install")
-    print("     若这一阶段改在别的机器或 CI 上执行、产物回填回来即可，忽略本提示。")
+    print(f"      fix: scripts/qa.sh doctor --for {target} --install")
+    print("      if this phase runs on another machine or in CI and the artifacts are backfilled, ignore this note.")
 # Several call sites (case-design lint, fidelity lint) reference REPO_ROOT;
 # keep it as an alias of ROOT so both names resolve to the repo root.
 REPO_ROOT = ROOT
@@ -283,7 +283,7 @@ COMPLETABLE_NODES = {
     "report",
 }
 INITIAL_NODES = {"gap-analysis", "behavior-model", "case-design"}
-# 这两个节点会被 review 节点审；作者必须可追溯，否则「换人」无从判定。
+# These two nodes get reviewed afterwards; their author must be traceable, otherwise "a different person" cannot be judged.
 AUTHOR_REQUIRED_NODES = {"case-design", "execution-design"}
 CURRENT_AUTHOR = ""
 CURRENT_REVIEWER: str | None = None
@@ -319,17 +319,17 @@ SUB_SKILL = {
     "done": "done",
 }
 PHASE_NAME = {
-    "gap-analysis": "测试设计前差异分析",
-    "behavior-model": "行为建模（派生必须覆盖的用例点）",
-    "case-design": "开发前 QA 设计",
-    "case-review-design": "开发前 Review",
-    "development": "开发",
-    "execution-design": "开发后执行设计",
-    "case-review-execution": "开发后执行设计 Review",
-    "automation": "QA 自动化整理",
-    "execution": "QA 自动化执行",
-    "report": "QA 报告收口",
-    "done": "完成",
+    "gap-analysis": "gap analysis before test design",
+    "behavior-model": "behavior modeling (derives the case points that must be covered)",
+    "case-design": "QA design before development",
+    "case-review-design": "pre-development review",
+    "development": "development",
+    "execution-design": "execution design after development",
+    "case-review-execution": "post-development execution-design review",
+    "automation": "QA automation build-out",
+    "execution": "QA automated execution",
+    "report": "QA report close-out",
+    "done": "done",
 }
 ALLOWED_PROFILES = {"quick", "full", "release"}
 ALLOWED_DECISIONS = {"Pass", "Revise", "Blocked"}
@@ -486,8 +486,8 @@ def ensure_node_in_progress(state: dict[str, Any], node: str) -> None:
     record = state["nodes"][node]
     record["status"] = "in_progress"
     record["started_at"] = record["started_at"] or now_iso()
-    # review 节点的作者是「做评审的人」，不能用上一步的作者顺手盖章 ——
-    # 那样 status 里就会出现「作者=author、评审人=reviewer」的假独立。
+    # The reviewer of a review node is the person who reviews; the previous step's author
+    # must not stamp it, which would create a fake independence in status (author == reviewer).
     if node not in REVIEW_NODES and CURRENT_AUTHOR and not record.get("author"):
         record["author"] = CURRENT_AUTHOR
     state["current_node"] = node
@@ -598,7 +598,7 @@ _FM_BASELINE_CACHE: dict[str, set[str]] = {}
 
 
 def _field_matrix_baseline(manifest_path: Path | None) -> set[str]:
-    """读该 domain 的 F-MATRIX 存量基线（由 manifest 所在目录推 domain）。"""
+    """Load the legacy F-MATRIX baseline for this domain (derived from the manifest directory)."""
     dom = ""
     if manifest_path is not None:
         parts = Path(manifest_path).resolve(strict=False).parts
@@ -621,13 +621,14 @@ def _field_matrix_baseline(manifest_path: Path | None) -> set[str]:
 
 
 def is_httprunner_artifact(path: Path) -> bool:
-    """接口层自动化产物。
+    """Interface-layer automation artifacts.
 
-    2026-08-20 用一个批量导入类需求验证时发现：它的接口自动化是 Python 集成 runner
-    （要连外部服务、轮询导入、读自定义字段），HTTPRunner YAML 表达不了。
-    但归属词表只有 Playwright/HTTPRunner/Manual —— 标 HTTPRunner 门禁就抱怨「没有
-    YAML」，标 Manual 又是撒谎（它确实自动化了）。**词表逼人说假话就是门禁的问题。**
-    现在把 tests/integration 下的 .py 也算接口自动化产物，并接受 Pytest 归属。
+    Validating a bulk-import requirement showed its interface automation was a Python integration
+    runner (external services, polling an import, custom fields) that HTTPRunner YAML cannot express.
+    Yet the ownership vocabulary held only Playwright/HTTPRunner/Manual — tagging it HTTPRunner made
+    the gate complain "no YAML", tagging it Manual was a lie (it really is automated). A vocabulary
+    that forces people to lie is a gate problem: .py files under tests/integration now count too,
+    and the Pytest owner is accepted.
     """
     rel = rel_display(path)
     if "tests/integration" not in rel:
@@ -754,37 +755,37 @@ def validate_manifest(
                 mapped_path = mapped_path.resolve(strict=False)
                 if require_automation_files and not mapped_path.exists():
                     errors.append(f"field_matrix row {field_path} points to missing file {rel_display(mapped_path)}")
-                # [F-MATRIX] 脚本必须真的断言到声明的 field_path。
+                # [F-MATRIX] the script must actually assert the declared field_path.
                 #
-                # 2026-08-20：field_matrix 本来就是「用例 → 字段 → 文件 → locator」的
-                # 机器可读契约，但门禁只校验 file 存在 + locator 非空，**field_path 只
-                # 出现在报错信息里，从没被拿去比对脚本内容**。
-                # 实测后果：TC-D-001 断言写成「这个值出现在笔记的某个路径上」而不是
-                # 「出现在 note.tagCount」——
-                # 值落错字段照样 PASS。它不空、不同质、引用了 case ID，
-                # lint-spec-assertions / G5 / lint-spec-fidelity 三个门禁全过，
-                # 但**验的比用例要求的弱**。这是「断言不符合用例预期」最典型的形状：
-                # 断言有力度，只是指错了地方。
+                # field_matrix was meant to be the machine-readable contract
+                # (case -> field -> file -> locator), but the gate only checked that the
+                # file exists and the locator is non-empty; field_path appeared in error
+                # text and was never compared against the script.
+                # Measured: TC-D-001 asserted "the value appears somewhere on the note"
+                # rather than "at note.tagCount" — a value in the wrong field still passed.
+                # Not empty, not homogeneous, the case id present, so all three gates passed,
+                # yet it verified less than the case demanded: forceful but aimed elsewhere.
+
                 if require_automation_files and mapped_path.exists():
                     try:
                         body = mapped_path.read_text(encoding="utf-8", errors="ignore")
                     except OSError:
                         body = ""
                     if body and field_path not in body:
-                        # 允许分段命中（`note` + `tagCount` 分别出现），
-                        # 因为脚本常按父路径 + 键名两段拼。全段都不见才算没断言到。
+                        # Segmented matches are allowed (`note` + `tagCount` separately),
+                        # since scripts often join a parent path and a key.
                         segs = [s for s in re.split(r"[.\[\]]+", field_path) if len(s) > 2]
                         if not segs or not all(s in body for s in segs):
-                            # 存量基线：2026-08-20 开启校验时已有 116 条不达标（一部分是真
-                            # 缺陷、一部分是 field_path 被当描述用），一刀切会全域阻断。
-                            # 存量不阻断，只卡新增；修一条从 baseline 删一条，单调减少。
+                            # Legacy baseline: 116 rows failed when this check was switched on
+                            # (some real defects, some field_path used as prose). Blocking all
+                            # would freeze every domain; only new rows block, and each fix removes one entry.
                             if field_path in _field_matrix_baseline(manifest_path):
                                 continue
                             errors.append(
-                                f"[F-MATRIX] field_matrix row {field_path} 声明由 "
-                                f"{rel_display(mapped_path)} 覆盖，但该文件里找不到这个字段路径 —— "
-                                f"断言可能验的是别的东西（如「值出现在任意路径」而非「值在该字段」）。"
-                                f"要么让断言指向 {field_path}，要么把该行改成 manual/blocked 并说明")
+                                f"[F-MATRIX] field_matrix row {field_path} is declared covered by "
+                                f"{rel_display(mapped_path)}, but that file contains no such field path — "
+                                f"the assertion may verify something else (e.g. \"the value appears anywhere\" "
+                                f"rather than \"in this field\"). Point the assertion at {field_path}, or mark the row manual/blocked and explain")
                 if is_playwright_artifact(mapped_path):
                     file_types_found["playwright"] = True
                 if is_httprunner_artifact(mapped_path):
@@ -879,9 +880,9 @@ def _validate_httprunner_coverage_and_depth(
         elif "httprunner" in execution_type:
             httprunner_case_ids.add(case_id)
 
-    # Pytest 归属的用例用 .py 校验，不走 YAML teststep 那套。
-    # 2026-08-20 实测：case ID 含连字符，Python 函数名放不进去，所以对 pytest
-    # 要求「teststep name 含 case_id」在结构上不可能满足 —— 用文件内出现即可。
+    # pytest-owned cases are checked as .py, not through YAML teststeps.
+    # Case ids contain hyphens that Python function names cannot hold, so requiring a pytest
+    # teststep name to contain the case_id is impossible — the id appearing in the file is enough.
     if pytest_case_ids:
         py_files = [p for p in (additional_artifacts or []) if p.suffix == ".py" and p.exists()]
         fm = manifest.get("field_matrix")
@@ -1006,9 +1007,9 @@ def _validate_httprunner_coverage_and_depth(
                 matched_case_ids.add(case_id)
                 break
 
-    # 2026-08-20 实测的门禁不一致：G5 认 manifest 的 automation_waivers（带 reason +
-    # approved_by 的显式豁免），HR-COVERAGE 不认 —— 同一件事两个门禁两套标准，
-    # 于是文档写明的唯一出路对其中一个无效，只能靠谎报 execution_type 绕过。
+    # Measured gate inconsistency: G5 honoured the manifest's automation_waivers (an explicit
+    # waiver with reason + approved_by) while HR-COVERAGE did not — two standards for one thing,
+    # so the only documented escape hatch failed one of them and people lied about execution_type.
     waived_ids: set[str] = set()
     for w in (manifest.get("automation_waivers") or []):
         if not isinstance(w, dict):
@@ -1031,7 +1032,7 @@ def _validate_httprunner_coverage_and_depth(
         sample = steps_missing_body_assert[:5]
         errors.append(
             f"[HR-DEPTH] {len(steps_missing_body_assert)} HTTPRunner teststeps only assert status_code without body.* field assertions. "
-            "See qa-automation SKILL.md §HTTPRunner 断言深度要求. "
+            "See qa-automation SKILL.md §HTTPRunner assertion-depth requirements. "
             f"(first {len(sample)}: {', '.join(sample)})"
         )
 
@@ -1356,16 +1357,16 @@ def review_conclusion(path: Path) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# 评审的三条硬约束：换人、证据指针、零发现需说明
+# The three hard constraints of a review: a different person, evidence pointers, zero findings explained
 # ---------------------------------------------------------------------------
 #
-# 为什么是硬约束：实跑 rednote-lite 时两篇 review 都是同一 agent 自审、结论 Pass、
-# 零发现，而真正的缺陷全部由 gate 与真实执行逮到。自由文本的「通过」不构成证据，
-# 所以这里把三件事变成机器可判的条件：
+# Why they are hard: when the demo was run, both reviews were a single agent reviewing itself,
+# concluding Pass with zero findings, while every real defect was caught by a gate or by the actual
+# execution. Free-text "passed" is not evidence, so these three become machine-checkable conditions:
 #
-#   1. --reviewer 必填，且不能等于被审节点的作者（同一作者自审等于没审）；
-#   2. 检查表每一行都要带证据指针（文件:行 / 用例或义务 ID / 可复跑的命令）；
-#   3. 零发现必须写出查证范围（至少 3 处证据），否则视为没查。
+#   1. --reviewer is required and must differ from the reviewed node's author (self-review is no review);
+#   2. every checklist row carries an evidence pointer (file:line / case or obligation id / rerunnable command);
+#   3. zero findings must state the checked scope (at least 3 evidence points), otherwise it counts as unchecked.
 
 EVIDENCE_ID_RE = re.compile(r"\b(?:TC|OBL|CON|AC|US|FLOW|REQ|SPEC)[-_][A-Za-z0-9][A-Za-z0-9_-]*\b")
 EVIDENCE_PATH_RE = re.compile(r"`([^`\s]+)`")
@@ -1381,12 +1382,12 @@ _FEATURE_CORPUS_CACHE: dict[str, str] = {}
 
 
 def norm_identity(value: str | None) -> str:
-    """身份归一：大小写、空格、下划线都不算区别，否则 `Alice` 与 ` alice ` 能绕过换人。"""
+    """Normalize an identity: case, spaces and underscores do not count, so `Alice` cannot pass as ` alice `."""
     return re.sub(r"[\s_]+", "", (value or "")).lower()
 
 
 def feature_corpus(feature: str) -> str:
-    """本 feature 的全部产物拼成一段文本，用于确认证据引用的 ID 真的存在。"""
+    """Concatenate all artifacts of this feature, to prove the ids cited as evidence really exist."""
     if feature in _FEATURE_CORPUS_CACHE:
         return _FEATURE_CORPUS_CACHE[feature]
     chunks: list[str] = []
@@ -1423,10 +1424,10 @@ def token_exists(token: str) -> bool:
 
 
 def evidence_state(text: str, corpus: str) -> tuple[bool, list[str]]:
-    """判断一段文字里是否至少有一个**可核实**的证据指针。
+    """Decide whether a piece of text holds at least one **verifiable** evidence pointer.
 
-    三类都算证据：存在的文件（可带 :行号）、本 feature 产物里出现过的 ID、
-    `cmd: <可复跑命令>`。写「已确认」「符合规范」这类形容词不算。
+    Three things count: a file that exists (optionally with :line), an id that appears in this
+    feature's artifacts, or `cmd: <rerunnable command>`. Adjectives such as "confirmed" do not.
     """
     ok = False
     problems: list[str] = []
@@ -1438,7 +1439,7 @@ def evidence_state(text: str, corpus: str) -> tuple[bool, list[str]]:
         if ident in corpus:
             ok = True
         else:
-            problems.append(f"{ident} 在本 feature 产物里找不到")
+            problems.append(f"{ident} does not appear in this feature's artifacts")
     for m in EVIDENCE_PATH_RE.finditer(text):
         token = m.group(1).strip()
         if token.startswith("cmd:"):
@@ -1448,7 +1449,7 @@ def evidence_state(text: str, corpus: str) -> tuple[bool, list[str]]:
         if token_exists(token):
             ok = True
         else:
-            problems.append(f"路径不存在 {token}")
+            problems.append(f"path does not exist {token}")
     return ok, problems
 
 
@@ -1470,7 +1471,7 @@ def count_valid_pointers(text: str, corpus: str) -> int:
 
 
 def review_table_rows(text: str) -> list[list[str]]:
-    """抓出所有带 checklist 表头的数据行（英文 Check / Checklist 与中文「检查项」等价）。"""
+    """Collect the data rows whose header is a checklist (English Check / Checklist equals 检查项)."""
     rows: list[list[str]] = []
     header: list[str] | None = None
     for raw in text.split("\n"):
@@ -1498,17 +1499,17 @@ def review_evidence_errors(path: Path, feature: str) -> list[str]:
     rel = rel_display(path)
     rows = review_table_rows(text)
     if len(rows) < 3:
-        return [f"{rel} 的检查表不足 3 行（当前 {len(rows)} 行）：评审至少要有格式、覆盖、断言三个维度"]
+        return [f"{rel} checklist has fewer than 3 rows ({len(rows)}): a review needs at least format, coverage and assertions"]
     errors: list[str] = []
     for index, cells in enumerate(rows, start=1):
         item = cells[0]
         payload = " | ".join(cells[1:])
         ok, problems = evidence_state(payload, corpus)
         if not ok:
-            hint = f"（{'; '.join(problems[:2])}）" if problems else ""
+            hint = " (" + "; ".join(problems[:2]) + ")" if problems else ""
             errors.append(
-                f"{rel} 第 {index} 项「{item}」没有可核实的证据指针{hint} — "
-                "写 `文件:行`、`TC-xxx`/`OBL-xxx` 或 `cmd: <可复跑命令>`"
+                f"{rel} row {index} '{item}' has no verifiable evidence pointer{hint} — "
+                "write `file:line`, `TC-xxx`/`OBL-xxx` or `cmd: <rerunnable command>`"
             )
     return errors
 
@@ -1523,7 +1524,7 @@ def review_findings_errors(path: Path, feature: str) -> list[str]:
         if body is not None:
             break
     if body is None:
-        return [f"{rel} 缺少 `## 评审发现`：零发现要写查证范围，有发现要逐条写级别 + 证据"]
+        return [f"{rel} is missing `## Findings`: zero findings need a checked scope, findings need level + evidence"]
 
     bullets = [m.group(2).strip() for m in re.finditer(r"^([-*])\s+(.+)$", body, re.MULTILINE)]
     has_severity = any(SEVERITY_RE.search(b) for b in bullets)
@@ -1532,21 +1533,21 @@ def review_findings_errors(path: Path, feature: str) -> list[str]:
         pointers = count_valid_pointers(body, corpus)
         if pointers < 3:
             return [
-                f"{rel} 声明零发现，但只给到 {pointers} 处证据（要求 ≥3）— "
-                "零发现也要写明查了哪几处、为什么它们没问题"
+                f"{rel} declares zero findings but cites only {pointers} evidence point(s) (>=3 required) — "
+                "zero findings must state where it looked and why those places are fine"
             ]
         return []
     if not bullets:
-        return [f"{rel} 的 `## 评审发现` 既没有零发现声明，也没有逐条发现：无法判定是否真查过"]
+        return [f"{rel} `## Findings` has neither a zero-findings statement nor per-item findings: cannot tell whether anything was checked"]
     errors: list[str] = []
     for bullet in bullets:
         if not SEVERITY_RE.search(bullet):
-            errors.append(f"{rel} 的发现缺少级别（P0/P1/P2/Blocker）：{bullet[:60]}")
+            errors.append(f"{rel} finding has no level (P0/P1/P2/Blocker): {bullet[:60]}")
             continue
         ok, problems = evidence_state(bullet, corpus)
         if not ok:
             hint = f"（{'; '.join(problems[:1])}）" if problems else ""
-            errors.append(f"{rel} 的发现没有证据指针{hint}：{bullet[:60]}")
+            errors.append(f"{rel} finding has no evidence pointer{hint}: {bullet[:60]}")
     return errors
 
 
@@ -1558,22 +1559,22 @@ def review_independence_errors(
     errors: list[str] = []
     if not reviewer:
         errors.append(
-            f"review 节点必须传 --reviewer <评审人 id>：同一作者自审等于没审（{rel}）"
+            f"a review node requires --reviewer <reviewer id>: self-review is no review ({rel})"
         )
         return errors
     doc_reviewer = parse_field(read_text(path) or "", "评审人")
     if not doc_reviewer:
-        errors.append(f"{rel} 缺少 `- 评审人: <id>` 字段（必须与 --reviewer `{reviewer}` 一致）")
+        errors.append(f"{rel} is missing the `- Reviewer: <id>` field (it must equal --reviewer `{reviewer}`)")
     elif norm_identity(doc_reviewer) != norm_identity(reviewer):
-        errors.append(f"{rel} 的评审人 `{doc_reviewer}` 与 --reviewer `{reviewer}` 不一致")
+        errors.append(f"{rel} reviewer `{doc_reviewer}` differs from --reviewer `{reviewer}`")
     if not upstream_author:
         errors.append(
-            f"被审节点 {upstream} 没有记录作者 —— 它在 complete 时需带 --author（或先设 QA_AUTHOR），"
-            "否则无法证明评审人是另一个人"
+            f"{upstream} records no author — it needs --author on complete (or QA_AUTHOR set beforehand), "
+            "otherwise the reviewer being a different person cannot be proven"
         )
     elif norm_identity(reviewer) == norm_identity(upstream_author):
         errors.append(
-            f"评审人 `{reviewer}` 与 {upstream} 的作者 `{upstream_author}` 相同：必须换人（另一个 agent、另一个人或另一次独立会话）"
+            f"reviewer `{reviewer}` equals {upstream}'s author `{upstream_author}`: a different person is required (another agent, another human, or another independent session)"
         )
     return errors
 
@@ -1583,7 +1584,7 @@ REQUIREMENT_TYPES = {
     "技术需求": "technical",
 }
 
-# 产物可以写成英文标题/字段，引擎两种都认：英文是新产物默认，中文留给存量产物。
+# Artifacts may use English headings and fields; the engine accepts both. English is the default for new artifacts, Chinese remains for existing ones.
 SECTION_ALIASES = {
     "差异清单": ["Gap list", "Gap analysis"],
     "差异分析": ["Gap analysis"],
@@ -1624,7 +1625,7 @@ REQUIREMENT_TYPE_ALIASES = {
 
 
 def normalize_requirement_type(value: Any) -> str | None:
-    """产品 / 技术需求归一化，中英文都认；认不出返回 None（调用方按非法处理）。"""
+    """Normalize product/technical requirement types; both languages accepted, None when unrecognized (callers treat that as illegal)."""
     if value is None:
         return None
     key = normalize_text(value).strip().lower()
@@ -1638,13 +1639,13 @@ def field_names(name: str) -> list[str]:
 def section_titles(title: str) -> list[str]:
     return [title] + SECTION_ALIASES.get(title, [])
 
-# gap-analysis 的占位判定：与 qa-gates.GUARDED_SECTIONS 同一口径
+# gap-analysis placeholder detection: same reading as qa-gates.GUARDED_SECTIONS
 GAP_PLACEHOLDER_LINE = re.compile(r"^(无|暂无|没有|N/?A|NA|None|-{1,3}|—|TBD|待补|待定|/)$", re.I)
 GAP_REASON_SIGNAL = re.compile(r"因为|原因|理由|已确认|见 |参见|详见|\[.+\]\(.+\)|批准|waive|豁免")
 
 
 def parse_field(text: str, name: str) -> str | None:
-    """取 `- <name>：<value>` 形式的单值字段（全角/半角冒号，中英文字段名都认）。"""
+    """Read a single-value `- <name>: <value>` field (full or half-width colon, field name in either language)."""
     for candidate in field_names(name):
         m = re.search(rf"^[\s>*\-]*{re.escape(candidate)}\s*[:：]\s*(.+?)\s*$", text, re.MULTILINE)
         if m:
@@ -1653,12 +1654,12 @@ def parse_field(text: str, name: str) -> str | None:
 
 
 def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
-    """gap-analysis 门禁。
+    """gap-analysis gate.
 
-    除了差异清单/风险/待确认项三节，还硬校验「需求类型 + 需求落库」：
-    需求是整条链的起点，类型判错（产品 vs 技术）会让后续所有比对走错模板，
-    所以这里要求需求文件真实存在、落在对应子目录，而不是允许在报告里自说自话。
-    """
+    Beyond the gap list / risks / open questions sections it hard-checks the requirement type and
+    where the requirement was recorded: the requirement is the origin of the whole chain, and a wrong
+    type (product vs technical) sends every later comparison to the wrong template, so the file must
+    really exist in the matching subdirectory rather than the report merely asserting it."""
     errors: list[str] = []
     if not artifacts:
         return ["gap-analysis requires at least one artifact"]
@@ -1667,15 +1668,16 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
             errors.append(f"missing file {rel_display(path)}")
             continue
         if not has_any_section(path, ["差异清单", "差异分析"]):
-            errors.append(f"{rel_display(path)} is missing 差异清单 / 差异分析")
+            errors.append(f"{rel_display(path)} is missing Gap list / Gap analysis")
         if not has_any_section(path, ["风险", "风险与覆盖缺口"]):
-            errors.append(f"{rel_display(path)} is missing 风险 / 风险与覆盖缺口")
+            errors.append(f"{rel_display(path)} is missing Risks / Risks and coverage gaps")
         if not has_any_section(path, ["待确认项", "待确认问题"]):
-            errors.append(f"{rel_display(path)} is missing 待确认项 / 待确认问题")
+            errors.append(f"{rel_display(path)} is missing Open questions / Items to confirm")
 
         text = read_text(path) or ""
-        # 占位式通过（「无 / TBD / 待补」）必须拦：这两节是缺口证据的来源，
-        # 写成占位词等于宣布「本轮没有缺口」，而实际只是没查。
+        # Placeholder passes ("none / TBD / to be filled") must be blocked: these two sections are
+        # where gap evidence comes from, and a placeholder word declares "no gaps this round" when
+        # the truth is that nothing was looked at.
         for titles in (["风险", "风险与覆盖缺口"], ["待确认项", "待确认问题"]):
             body = None
             used = titles[0]
@@ -1692,8 +1694,8 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
                 continue
             if lines and all(GAP_PLACEHOLDER_LINE.match(l) for l in lines):
                 errors.append(
-                    f"{rel_display(path)} 的「{used}」只写了占位词（无/N/A/TBD）—— "
-                    "占位式通过是最廉价的漏测入口；要么列出内容，要么写明原因或给出引用"
+                    f"{rel_display(path)} section '{used}' holds only a placeholder (none/N-A/TBD) — "
+                    "placeholder passes are the cheapest way to miss coverage; list the content, or state why and cite"
                 )
 
 
@@ -1703,27 +1705,27 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
 
         if req_type is None:
             errors.append(
-                f"{rel_display(path)} is missing 需求类型 — 必须先确认是「产品需求」还是「技术需求」"
-                "（判不出来要问需求方，不许猜），两类走不同的比对模板"
+                f"{rel_display(path)} is missing Requirement type — decide first whether this is a product or a technical requirement"
+                " (if you cannot tell, ask the requester; never guess) because the two use different comparison templates"
             )
         elif normalize_requirement_type(req_type) is None:
             errors.append(
-                f"{rel_display(path)} 需求类型 「{req_type}」不合法 — 只能是「产品需求」/「技术需求」"
-                "（英文写作 product / technical）"
+                f"{rel_display(path)} Requirement type '{req_type}' is illegal — it must be product or technical"
+                " (write product / technical in English)"
             )
 
         if baseline is None:
             errors.append(
-                f"{rel_display(path)} is missing 判定基线 — 写清按什么判（PRD 章节 / 接口契约 / 设计稿 / 代码 diff）"
+                f"{rel_display(path)} is missing Baseline — state what this is judged against (PRD section / API contract / design / code diff)"
             )
 
         if req_source is None:
             errors.append(
-                f"{rel_display(path)} is missing 需求来源 — 指向 product/prds/{'{product|technical}'}/<feature>.md"
+                f"{rel_display(path)} is missing Requirement source — point at product/prds/{'{product|technical}'}/<feature>.md"
             )
             continue
 
-        # 需求来源可以写成「路径（原始链接：…）」，取第一段当作路径
+        # The requirement source may read "path (original link: ...)"; the first segment is the path
         raw_path = re.split(r"[（(]", req_source, maxsplit=1)[0].strip().strip("`").strip()
         source_path = Path(raw_path)
         if not source_path.is_absolute():
@@ -1731,22 +1733,21 @@ def validate_gap_analysis(artifacts: list[Path]) -> list[str]:
 
         if not source_path.exists():
             errors.append(
-                f"{rel_display(path)} 需求来源指向的文件不存在：{raw_path}"
-                " — 需求必须先落库到 product/prds/ 再做差异分析"
+                f"{rel_display(path)} Requirement source points at a file that does not exist: {raw_path}"
+                " — a requirement must be recorded under product/prds/ before gap analysis"
             )
             continue
 
         kind = normalize_requirement_type(req_type)
         if kind:
-            expected_dir = (REPO_ROOT / "product" / "prds" / REQUIREMENT_TYPES[
-                "产品需求" if kind == "product" else "技术需求"
-            ]).resolve()
+            # kind is already the directory name: product or technical
+            expected_dir = (REPO_ROOT / "product" / "prds" / kind).resolve()
             try:
                 source_path.resolve().relative_to(expected_dir)
             except ValueError:
                 errors.append(
-                    f"需求类型「{req_type}」与落库位置不符：{rel_display(source_path)} "
-                    f"应位于 {rel_display(expected_dir)}/ 下（产品需求→product/，技术需求→technical/）"
+                    f"Requirement type '{req_type}' does not match where it was recorded: {rel_display(source_path)} "
+                    f"must sit under {rel_display(expected_dir)}/ (product -> product/, technical -> technical/)"
                 )
     return errors
 
@@ -1766,9 +1767,9 @@ def precheck_case_design_format(feature: str) -> list[str]:
         if not has_section(md, "功能测试用例"):
             continue
         if contains_any(md, ["是否自动化"]):
-            warnings.append(f"{rel_display(md)}: uses legacy column '是否自动化' — must be '建议执行归属'")
+            warnings.append(f"{rel_display(md)}: uses the legacy column '是否自动化' — must be '建议执行归属'")
         if not contains_any(md, ["执行归属", "execution_candidate", "建议执行归属"]):
-            warnings.append(f"{rel_display(md)}: missing '建议执行归属' column")
+            warnings.append(f"{rel_display(md)}: missing the '建议执行归属' column")
     return warnings
 
 
@@ -1832,7 +1833,7 @@ def validate_review_artifacts(
             continue
         if path.suffix != ".md":
             continue
-        # 三条硬约束只对 md 正文生效（附件如 HTML 存在即可）
+        # The three hard constraints apply to the markdown body only (an HTML attachment just has to exist)
         if node in REVIEW_NODES:
             errors.extend(
                 review_independence_errors(
@@ -1885,12 +1886,11 @@ RELEASE_CONCLUSION_RE = re.compile(r"通过|不通过|已确认|不适用|Pass|F
 
 
 def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
-    """release profile 的人工发布检查。
+    """The manual release check of the release profile.
 
-    profile 决定「跑了多少」，release 的语义是「full + 发布前人工确认」。
-    只校验 profile 字段会被读成标签 —— 选了 release 却什么都不多查，
-    等于把 release 当 full 用。这里要求报告里逐项写清结论与证据。
-    """
+    The profile decides how much ran, and release means full plus a manual pre-release confirmation.
+    Checking only the profile field reads it as a label, so picking release without checking anything
+    extra treats release as full. This requires each item's conclusion and evidence in the report."""
     errors: list[str] = []
     found = False
     for path in artifacts:
@@ -1907,7 +1907,7 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
         if body is None:
             errors.append(
                 f"{rel_display(path)} 缺少 `## 人工发布检查` —— "
-                "release profile 要求发布前逐项确认，不能只标 profile 不写检查"
+                "release profile requires a per-item pre-release confirmation, not just a profile label"
             )
             continue
         found = True
@@ -1924,18 +1924,18 @@ def validate_release_manual_checks(artifacts: list[Path]) -> list[str]:
             rows.append(cells)
         if len(rows) < 3:
             errors.append(
-                f"{rel_display(path)} 的「{used}」只有 {len(rows)} 项 —— "
-                "至少列出 3 项：发布前置条件、回滚方式、监控与告警"
+                f"{rel_display(path)} section '{used}' holds only {len(rows)} item(s) — "
+                "list at least 3: release preconditions, rollback, monitoring and alerting"
             )
         for cells in rows:
             item = cells[0] if cells else ""
             if len(cells) < 3:
-                errors.append(f"{rel_display(path)} 的人工检查项「{item}」缺结论或证据列")
+                errors.append(f"{rel_display(path)} manual check item '{item}' lacks a conclusion or evidence column")
                 continue
             if not RELEASE_CONCLUSION_RE.search(cells[1]):
-                errors.append(f"{rel_display(path)} 的人工检查项「{item}」结论不可识别（应写 通过/不通过/已确认/不适用）")
+                errors.append(f"{rel_display(path)} manual check item '{item}' has an unrecognizable conclusion (use pass/fail/confirmed/N-A)")
             if not cells[2] or cells[2] in {"-", "无", "TBD"}:
-                errors.append(f"{rel_display(path)} 的人工检查项「{item}」没有证据（写 执行人+时间 / 单号 / 截图）")
+                errors.append(f"{rel_display(path)} manual check item '{item}' has no evidence (who + when / id / screenshot)")
     if not found and errors:
         return errors
     return errors

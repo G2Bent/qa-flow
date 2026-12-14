@@ -612,14 +612,14 @@ def main() -> int:
         qa("enter", F, "gap-analysis")
         rc, out = qa("complete", F, "gap-analysis", "--artifact", f"{GAP}/01-gap-analysis.md")
         expect_block("F1 无条款编号必须拦（路径直检兜底）", out, rc, "没有任何条款编号")
-        expect_block("G2 占位章节必须拦", out, rc, "只写了占位词")
+        expect_block("G2 占位章节必须拦", out, rc, "holds only a placeholder")
         os.remove(os.path.join(ROOT, f"{GAP}/01-gap-analysis.md"))
 
         # ---- G1/G2 在有 functional 目录时 ----
         print("\n[2] gap-analysis · functional 目录已存在")
         write(f"{FUNC}/00-scope.md", SCOPE_BAD_PLACEHOLDER)
         rc, out = qa("complete", F, "gap-analysis", "--artifact", f"{FUNC}/00-scope.md")
-        expect_block("G2 风险/待确认项写 TBD 必须拦", out, rc, "只写了占位词")
+        expect_block("G2 风险/待确认项写 TBD 必须拦", out, rc, "holds only a placeholder")
         write(f"{FUNC}/00-scope.md", SCOPE_GOOD)
         rc, out = qa("complete", F, "gap-analysis", "--artifact", f"{FUNC}/00-scope.md")
         expect_pass("gap-analysis 合规产物放行", out, rc)
