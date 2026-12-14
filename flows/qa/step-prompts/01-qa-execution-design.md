@@ -1,60 +1,62 @@
 # Step Prompt — qa-execution-design
 
-目标：为当前 feature 的现有实现产出执行设计，作为自动化与正式执行的正式输入。
+Goal: produce the execution design for this feature's existing implementation, as the formal input to automation
+and the real execution.
 
-## 权威规则（本 prompt 不复述，冲突以下列为准）
+## Authoritative rules (not repeated here; on conflict these win)
 
-- `.agents/skills/qa-skill/SKILL.md`：§QA Gate、§脚本入口、§强约束（含 close-gate 清单）、§默认执行 Profile。
-- `.agents/skills/qa-skill/sub-skills/qa-execution-design/SKILL.md`：执行设计文档结构、field matrix、automation mapping、manifest schema。
-- `.agents/skills/qa-skill/references/catalog-management.md`：catalog 的 schema、`seed(key)` 取值、三层断言分工、drift 责任分工。
+- `.agents/skills/qa-skill/SKILL.md`: §QA Gate, §script entry points, §hard constraints (including the close-gate list), §default execution profiles.
+- `.agents/skills/qa-skill/sub-skills/qa-execution-design/SKILL.md`: the execution design document structure, field matrix, automation mapping, manifest schema.
+- `.agents/skills/qa-skill/references/catalog-management.md`: the catalog schema, `seed(key)` resolution, the three-layer assertion split, drift responsibilities.
 
-## 必读前置
+## Required reading
 
-1. 当前 feature 的 PRD（`product/prds/`）
-2. 当前 feature 的功能用例（`02-functional-cases.md`）
-3. 仓库里的实际实现
-4. catalog 真值：`tests/qa/test-data/seeds/catalog.json`
-5. seed discovery 的声明与快照：`tests/e2e/seeds/requirements.ts`、`tests/e2e/seeds/current.json`（存在时）
-6. `tests/e2e/seeds/loader.ts`：确认 `seed(key)` / `hasSeed(key)` 的可用字段
+1. this feature's PRD (`product/prds/`)
+2. this feature's functional cases (`02-functional-cases.md`)
+3. the real implementation in the repository
+4. catalog truth: `tests/qa/test-data/seeds/catalog.json`
+5. the seed discovery declarations and snapshot: `tests/e2e/seeds/requirements.ts`, `tests/e2e/seeds/current.json` (when present)
+6. `tests/e2e/seeds/loader.ts`: confirm the fields available from `seed(key)` / `hasSeed(key)`
 
-## Catalog 与 live 的关系（loader 已内置兜底，不要跑合流脚本）
+## Catalog versus live (the loader already falls back; do not run a merge script)
 
-`tests/e2e/seeds/loader.ts` 的取值顺序是固定的，**设计阶段不要手工改 `current.json`**：
+The resolution order in `tests/e2e/seeds/loader.ts` is fixed; **do not hand-edit `current.json` during design**:
 
-| catalog 有 | current.json 有 | `seed(key)` 的结果 |
+| catalog has | current.json has | result of `seed(key)` |
 |---|---|---|
-| ✔ | ✔ 或 ✘ | 用 catalog（按 `envs.<env>` 深合并） |
-| ✘ | ✔ | 用 `current.json` |
-| ✘ | ✘ | 抛错；条件用例应先用 `hasSeed(key)` 守卫 → `test.skip()` |
+| ✔ | ✔ or ✘ | use the catalog (deep-merged with `envs.<env>`) |
+| ✘ | ✔ | use `current.json` |
+| ✘ | ✘ | throws; conditional cases should guard with `hasSeed(key)` → `test.skip()` |
 
-因此设计阶段要做的只有三件事：
+So design has only three jobs:
 
-1. **确认每个用例引用的 key 在 catalog 或 requirements 里存在**。只存在于 requirements 的 key，必须在报告里登记「依赖 discovery」。
-2. **记录漂移**：真实环境值与 catalog 不同 → 这是 P0，写进 `result.md`，要么修 catalog（实现是对的）要么修实现（catalog 是对的）。
-3. **记录真缺口**：两边都没有的 key → 该用例标 `data_insufficient: true`；若原因是环境无法造数则标 `Blocked`。
+1. **confirm every key a case references exists in the catalog or in requirements**. A key that exists only in requirements must be registered in the report as "discovery-dependent".
+2. **record drift**: a real-environment value differing from the catalog is a P0; write it into `result.md` and either fix the catalog (the implementation is right) or fix the implementation (the catalog is right).
+3. **record real gaps**: a key neither side has → mark that case `data_insufficient: true`; when the cause is "the environment cannot seed it", mark `Blocked`.
 
-> 不要因为「本地服务没起」就把缺口记成 `Blocked`：catalog 里有值的 key 根本不需要真实环境。
+> Do not record a gap as `Blocked` just because "the local service is not running": a key with a catalog value
+> needs no real environment at all.
 
-## Seed 缺口透传
+## Seed gaps, passed through
 
-在 manifest 里按规则标记，**已被 catalog 覆盖的 key 不要标 `data_insufficient`**：
+Mark them in the manifest per the rules, and **never mark a key the catalog already covers as `data_insufficient`**:
 
-- **`data_insufficient_cases`**：case 上标 `data_insufficient: true`，照常分配执行归属与自动化，不标 `Blocked`。这些不可靠结果会透传到最终报告。
-- **`environment_blocked_cases`**：case 上标 `Blocked` 并写明原因。
+- **`data_insufficient_cases`**: mark the case `data_insufficient: true`, still assign an execution owner and automation, do not mark `Blocked`. The unreliable result flows through to the final report.
+- **`environment_blocked_cases`**: mark the case `Blocked` with a stated reason.
 
-## 本步流程约束
+## Process constraints for this step
 
-1. 使用 `qa-execution-design` sub-skill。
-2. 进入 QA 动作前输出 `QA Gate`。
+1. use the `qa-execution-design` sub-skill.
+2. output the `QA Gate` before any QA action.
 3. `./scripts/qa.sh enter <feature> execution-design`
-4. 执行设计必须围绕「验证当前已有实现」展开，不得在此阶段重新定义需求或架构。
-5. 产出：
-   - execution design 文档（`05-execution-design.md`）
-   - `04-execution-manifest.json`：field matrix（承接功能用例行为级 Layer 1/2 的 wire-level：operation 名 / 入参路径 / 响应路径 / status code / 错误体，keyed by case_id）、automation mapping、profile 计划、数据与隔离、断言口径
-   - 每条用例的数据来源标记：`catalog` / `setup-api` / `mock:boundary`
+4. the execution design must verify the existing implementation; it may not redefine requirements or architecture at this stage.
+5. deliverables:
+   - the execution design document (`05-execution-design.md`)
+   - `04-execution-manifest.json`: the field matrix (the wire level that takes over the behavior-level Layer 1/2 of the functional cases: operation name / input paths / response paths / status code / error body, keyed by case_id), the automation mapping, the profile plan, data and isolation, the assertion basis
+   - each case's data origin label: `catalog` / `setup-api` / `mock:boundary`
 6. `./scripts/qa.sh complete <feature> execution-design --artifact <doc> --manifest <manifest>`
-7. 把 artifact 路径、主要结论和 blocker 写入当前 step 的 `result.md`，同时包含：
-   - `catalog_sourced_cases`：由 catalog 提供值的 seed key 与对应 Case ID
-   - `discovery_dependent_cases`：只靠 discovery 才能取到值的 key 与 Case ID
-   - `still_unmatched`：两边都没有的 key
+7. write the artifact path, the main conclusions and any blocker into the step's `result.md`, including:
+   - `catalog_sourced_cases`: the seed keys whose values come from the catalog, with their case ids
+   - `discovery_dependent_cases`: the keys resolvable only through discovery, with their case ids
+   - `still_unmatched`: the keys neither side has
    - `data_insufficient_cases` / `environment_blocked_cases`
