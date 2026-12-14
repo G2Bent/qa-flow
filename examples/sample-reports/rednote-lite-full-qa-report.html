@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="qa-source-sha256" content="b2ee363656c0243be8f87ac6af3ebc3cc820110ad3fd09b622d31befd26387e2">
+<title>rednote-lite — 2026-12-14 test report</title>
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background: #f0f2f5; color: #1a1a1a; }
+.header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: white; padding: 36px 48px; }
+.header h1 { font-size: 28px; font-weight: 700; }
+.container { max-width: 1400px; margin: 0 auto; padding: 32px 24px; }
+.section { background: white; border-radius: 12px; padding: 28px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 24px; }
+.section-title { font-size: 16px; font-weight: 700; color: #1a1a2e; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+.section h3 { font-size: 14px; font-weight: 700; color: #1a1a2e; margin: 18px 0 10px; }
+.section h4 { font-size: 13px; font-weight: 700; color: #444; margin: 14px 0 8px; }
+.section p { font-size: 13px; line-height: 1.6; color: #444; margin: 8px 0; }
+.section ul { margin: 8px 0 8px 22px; }
+.section li { font-size: 13px; line-height: 1.7; color: #444; }
+.section blockquote { border-left: 3px solid #c7d2fe; background: #f8faff; padding: 10px 14px; margin: 10px 0; font-size: 12.5px; color: #555; line-height: 1.6; border-radius: 0 6px 6px 0; }
+.kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+.kpi-card { background: white; border-radius: 12px; padding: 20px 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); border-top: 4px solid; }
+.kpi-card.total { border-color: #4361ee; }
+.kpi-card.pass { border-color: #2a9d8f; }
+.kpi-card.fail { border-color: #e63946; }
+.kpi-card.skip { border-color: #f4a261; }
+.kpi-card.perf { border-color: #9d4edd; }
+.kpi-label { font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #888; margin-bottom: 8px; }
+.kpi-value { font-size: 36px; font-weight: 800; line-height: 1; margin-bottom: 8px; }
+.kpi-card.total .kpi-value { color: #4361ee; }
+.kpi-card.pass .kpi-value { color: #2a9d8f; }
+.kpi-card.fail .kpi-value { color: #e63946; }
+.kpi-card.skip .kpi-value { color: #f4a261; }
+.kpi-card.perf .kpi-value { color: #9d4edd; }
+.kpi-change { font-size: 13px; font-weight: 600; }
+.kpi-compare { font-size: 11px; color: #aaa; margin-top: 2px; }
+.kpi-tags { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.tag { display: inline-block; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 700; }
+.tag.pass { background: #dcfce7; color: #15803d; }
+.tag.fail { background: #fee2e2; color: #b91c1c; }
+.tag.skip { background: #fef3c7; color: #b45309; }
+.kpi-rows { margin-top: 12px; border-top: 1px solid #f0f0f0; }
+.kpi-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; padding: 7px 0; border-bottom: 1px solid #f6f6f6; }
+.kpi-row .k { color: #888; flex-shrink: 0; }
+.kpi-row .v { font-weight: 600; color: #333; text-align: right; }
+.prio-row { margin-bottom: 20px; }
+.prio-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.prio-name { font-size: 16px; font-weight: 800; color: #1a1a2e; }
+.prio-meta { font-size: 12px; color: #888; }
+.prio-rate { font-size: 16px; font-weight: 800; color: #1a1a2e; }
+.prio-bar { display: flex; height: 34px; border-radius: 8px; overflow: hidden; background: #f1f5f9; }
+.prio-seg { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.prio-seg.pass { background: #2a9d8f; }
+.prio-seg.fail { background: #e63946; }
+.prio-seg.skip { background: #f4a261; }
+.prio-chip { display: inline-block; padding: 2px 9px; border-radius: 5px; font-size: 11px; font-weight: 800; color: #fff; background: #1a1a2e; }
+.prio-chip.p1 { background: #52525b; }
+.prio-chip.p2 { background: #e5e7eb; color: #555; }
+.prio-chip.sum { background: transparent; color: #1a1a2e; padding-left: 0; font-size: 13px; }
+.lh-val { display: inline-block; padding: 2px 8px; border-radius: 5px; font-weight: 700; font-size: 12px; font-family: "SF Mono", Menlo, monospace; }
+.lh-val.ok { background: #dcfce7; color: #15803d; }
+.lh-val.bad { background: #fee2e2; color: #b91c1c; }
+.lh-thresh { font-size: 13px; color: #333; margin: 0 4px 0 8px; }
+.lh-path { font-size: 11px; color: #888; margin-top: 4px; }
+.lh-verdict { font-weight: 800; font-size: 13px; white-space: nowrap; }
+.lh-verdict.pass { color: #15803d; }
+.lh-verdict.fail { color: #e63946; }
+.fd-spec { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 10px; }
+.fd-spec:first-of-type { margin-top: 18px; }
+.fd-spec code { font-size: 13px; font-weight: 700; }
+.fd-spec-meta { font-size: 12px; color: #888; }
+.fd-expect { color: #c1121f; font-size: 12.5px; line-height: 1.6; }
+.fd-shot img { height: 76px; border: 1px solid #e5e7eb; border-radius: 6px; cursor: zoom-in; display: block; }
+.fd-noshot { height: 76px; width: 120px; border: 1px dashed #d1d5db; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #aaa; }
+.fd-nocid { color: #aaa; font-style: italic; font-size: 12px; }
+.rt-over { color: #b91c1c; font-weight: 800; white-space: nowrap; }
+.ov-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.ov-item { background: #f8f9fb; border: 1px solid #eef0f4; border-radius: 10px; padding: 14px 16px; }
+.ov-item.wide { grid-column: 1 / -1; }
+.ov-k { font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #888; margin-bottom: 6px; }
+.ov-v { font-size: 13px; color: #333; line-height: 1.6; word-break: break-word; }
+.verdict-badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-weight: 700; font-size: 12px; margin-right: 8px; }
+.verdict-badge.fail { background: #fee2e2; color: #b91c1c; }
+.verdict-badge.pass { background: #dcfce7; color: #15803d; }
+.action-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.action-table th { background: #f8f9fa; font-weight: 700; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: #666; padding: 8px 10px; text-align: left; border-bottom: 2px solid #e9ecef; }
+.action-table td { padding: 8px 10px; border-bottom: 1px solid #f0f0f0; vertical-align: top; line-height: 1.5; }
+.action-table tr:hover td { background: #fafafa; }
+.alert-box { border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; display: flex; gap: 12px; align-items: flex-start; }
+.alert-box.blue { background: #eff6ff; border: 1px solid #bfdbfe; }
+.alert-box.orange { background: #fffbeb; border: 1px solid #fde68a; }
+.alert-box.red { background: #fff5f5; border: 1px solid #fecaca; }
+.alert-box.green { background: #f0fdf4; border: 1px solid #bbf7d0; }
+.alert-icon { font-size: 20px; margin-top: 1px; }
+.alert-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.alert-box.blue .alert-title { color: #1d4ed8; }
+.alert-box.orange .alert-title { color: #b45309; }
+.alert-box.red .alert-title { color: #b91c1c; }
+.alert-box.green .alert-title { color: #15803d; }
+.alert-body { font-size: 13px; color: #555; line-height: 1.6; }
+.alert-list { margin: 4px 0 0 18px; }
+.alert-list li { margin-bottom: 8px; }
+.alert-list li:last-child { margin-bottom: 0; }
+code { background: #f1f5f9; padding: 1px 6px; border-radius: 3px; font-size: 12px; font-family: "SF Mono", Menlo, monospace; color: #0f3460; }
+/* Fenced code block: request / response payloads. Capped height, scrollable — some responses run into the
+   hundreds of lines, and without a cap one case alone stretches the page so far that readers scroll forever to reach the next one. */
+pre.codeblock { background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 12px 14px; overflow: auto; max-height: 420px; margin: 10px 0 14px; }
+pre.codeblock code { background: transparent; color: #e2e8f0; padding: 0; font-size: 11.5px; line-height: 1.55; white-space: pre; display: block; }
+pre.codeblock::-webkit-scrollbar { height: 9px; width: 9px; }
+pre.codeblock::-webkit-scrollbar-thumb { background: #334155; border-radius: 5px; }
+.shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.shot-card { border: 1px solid #eee; border-radius: 8px; overflow: hidden; background: #fafafa; }
+.shot-card img { width: 100%; max-height: 120px; object-fit: cover; cursor: zoom-in; display: block; border-bottom: 1px solid #eee; }
+.shot-cap { font-size: 11px; color: #555; padding: 8px 10px; line-height: 1.4; word-break: break-all; }
+.lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 999; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+.lightbox img { max-width: 95%; max-height: 95%; border-radius: 4px; box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
+</style></head><body>
+<div class="header">
+  <h1>rednote-lite — 2026-12-14 test report</h1>
+</div>
+<div class="container">
+<div class="section">
+<div class="section-title">测试范围</div>
+<ul><li>覆盖：登录、信息流（最新/最热/分页/搜索）、详情（点赞、评论）、发布（标题长度、标签上限）。</li><li>分层：Web E2E 12 条（Playwright + Chromium）、接口 11 条（pytest + requests）。</li><li>不在范围：性能、安全、跨浏览器、移动端、数据持久化（示例站点为内存存储，重启即回种子态）。</li><li><code>LH_OPT_OUT: 示例站点为本地样例，无 SLA 与线上流量，性能审计不属于本期验证目标；接入真实产品时需按 performance-monitoring.md §3.3 注册页面。</code></li></ul>
+</div>
+<div class="section">
+<div class="section-title">执行 Profile</div>
+<table class="action-table"><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>profile</td><td><code>full</code>（前端 + 接口）</td></tr><tr><td>前端用例</td><td>12 条 / <code>tests/e2e/specs/rednote-lite/community.spec.ts</code></td></tr><tr><td>接口用例</td><td>11 条 / <code>tests/integration/api/test_rednote_lite.py</code></td></tr><tr><td>浏览器</td><td>Chromium（<code>@playwright/test</code> 1.52.0）</td></tr><tr><td>站点</td><td>API <code>http://localhost:4000</code>、Web <code>http://localhost:5173</code></td></tr><tr><td>数据前置</td><td>每条用例前 <code>POST /api/dev/reset</code>（E2E 带 <code>keepSessions=1</code> 保留登录态）</td></tr><tr><td>认证</td><td>alice / 种子账号；就绪探针 <code>APP_AUTH_PROBE=/api/auth/me</code></td></tr></tbody></table>
+</div>
+<div class="section">
+<div class="section-title">覆盖摘要</div>
+<table class="action-table"><thead><tr><th>维度</th><th>结果</th></tr></thead><tbody><tr><td>用例总数</td><td>23</td></tr><tr><td>已执行</td><td>23（100%，无「未执行」）</td></tr><tr><td>通过</td><td>23</td></tr><tr><td>失败</td><td>0</td></tr><tr><td>阻塞</td><td>0</td></tr><tr><td>条款覆盖</td><td>AC-01 ~ AC-08，100%</td></tr><tr><td>行为模型义务覆盖</td><td>21 / 21（100%，0 豁免）</td></tr><tr><td>字段覆盖矩阵</td><td>15 行：14 covered、1 blocked（收藏链路，不在本期范围）</td></tr><tr><td>行为快照 diff</td><td>before → after 非预期差异 0 处（见 <code>baseline-diff.md</code>）</td></tr></tbody></table>
+</div>
+<div class="section">
+<div class="section-title">执行期发现的问题与处理</div>
+<table class="action-table"><thead><tr><th>#</th><th>现象</th><th>性质</th><th>处理</th></tr></thead><tbody><tr><td>1</td><td>E2E 中途 401，前 8 条通过后 4 条全挂</td><td>框架缺陷：<code>/api/dev/reset</code> 连会话一起清</td><td>示例站点加 <code>keepSessions=1</code>，只回滚业务数据</td></tr><tr><td>2</td><td>登录态文件看似有效，实际令牌已失效，用例才报错</td><td>框架缺陷：<code>就绪 ≠ 已授权</code>，SPA 外壳先渲染</td><td>global-setup 新增 <code>APP_AUTH_PROBE</code> + <code>APP_AUTH_TOKEN_STORAGE_KEY</code> 二次校验，失效即重登</td></tr><tr><td>3</td><td>刷新详情页回到信息流</td><td>产品限制（无 URL 路由）</td><td>TC-RN-014 改为「重新进入详情后仍保持」，限制写入执行设计第 7 节</td></tr><tr><td>4</td><td>点赞连点两次变取消</td><td>契约事实（toggle，非幂等）</td><td>用例按两态断言，并守「来回切换计数不漂移」</td></tr><tr><td>5</td><td>Playwright 的 <code>request</code> fixture 不带浏览器令牌</td><td>工具事实</td><td>查服务端状态时显式带 <code>Authorization</code></td></tr></tbody></table>
+<p>前两条是通用 QA 框架层面的修复，已回写到 <code>tests/e2e/scripts/global-setup.ts</code>，对所有接入方生效。</p>
+</div>
+<div class="section">
+<div class="section-title">断言强度 lint 摘要</div>
+<ul><li>运行 <code>./scripts/qa.sh lint-manifest tests/qa/functional/rednote-lite/04-execution-manifest.json</code>：<b>PASS</b>（23 functional_cases / 4 api_cases / 15 field_matrix 行）。</li><li>P0 用例均具备：可观测断言、明确错误码或数值；排序类与接口顺序逐项比对；「无请求」用网络监听证明。</li><li>无空 <code>catch</code>、无「仅截图不断言」、无「断言文案替代错误码」。</li></ul>
+</div>
+<div class="section">
+<div class="section-title">性能结果</div>
+<table class="action-table"><thead><tr><th>场景</th><th>并发</th><th>p50</th><th>p95</th><th>p99</th><th>错误率</th><th>rps</th><th>结论</th></tr></thead><tbody><tr><td>smoke</td><td>5 VU × 11s</td><td>1ms</td><td>5ms</td><td>9ms</td><td>0</td><td>5.2</td><td>pass</td></tr><tr><td>load</td><td>50 VU × 91s</td><td>2ms</td><td>4ms</td><td>8ms</td><td>0</td><td>43.7</td><td>pass</td></tr></tbody></table>
+<p>阈值：p95 ≤ 300ms、错误率 ≤ 1%、load 场景 rps ≥ 20（取自 <code>04-execution-manifest.json</code> 的 <code>performance</code>）。 被测环境为本地示例站点（单进程 Express + 内存数据），只打匿名只读接口，结果不代表生产容量， 只用来证明链路和门禁是通的。原始数据：<code>tests/qa/reports/rednote-lite/perf/</code>。</p>
+</div>
+<div class="section">
+<div class="section-title">发布结论</div>
+<ul><li><b>建议发布：是（附带已知风险）</b>。</li><li>依据：23/23 通过，P0 8 条全过，条款与义务覆盖 100%，行为快照无非预期变更。</li><li>已知风险（不阻断）：</li><li><code>limit=100</code> 被后端静默 clamp 到 20，无提示无错误码（差异分析 Q1 未答复）。</li><li>内存存储：重启即回种子态，无持久化验证。</li><li>无并发控制：同一笔记被两个会话同时点赞时以最后一次为准。</li><li>收藏链路只有展示页，未纳入用例。</li><li>上线前建议：把 Q1 的语义（clamp 还是报错）写进契约，并补一条 <code>limit</code> 越界的接口用例。</li></ul>
+</div>
+<div class="section">
+<div class="section-title">📸 Failure screenshots (0)</div>
+<div class="alert-box blue"><div class="alert-icon">ℹ️</div><div><div class="alert-title">No failure screenshots this round</div><div class="alert-body">The test-results directory is empty, or everything passed / failures did not trigger a screenshot.If screenshots were expected, confirm Playwright ran this round with <code>screenshot: only-on-failure</code> and that the Lighthouse stage did not clear <code>test-results/</code>.</div></div></div>
+</div>
+</div>
+<div id="lightbox" class="lightbox" onclick="closeLightbox(event)">
+<img id="lightbox-img" src="" onclick="event.stopPropagation()" /></div>
+<script>
+  function openLightbox(src){var lb=document.getElementById('lightbox');document.getElementById('lightbox-img').src=src;lb.style.display='flex';document.body.style.overflow='hidden';}
+  function closeLightbox(e){if(e)e.stopPropagation();document.getElementById('lightbox').style.display='none';document.body.style.overflow='';}
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLightbox();});
+</script>
+</body></html>

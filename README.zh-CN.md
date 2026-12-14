@@ -96,11 +96,14 @@ git clone <this-repo> my-qa && cd my-qa
 
 ### 2. 看一次完整跑完的结果
 
+先直接打开两份已入库的样板，不用装任何东西：`examples/sample-reports/rednote-lite-full-qa-report.html`
+（收口报告）和 `examples/sample-reports/rednote-lite-cases-review.html`（可筛选用例浏览器）。再自己复现：
+
 ```bash
 cd examples/rednote-lite && npm install && npm run dev   # API :4000 / Web :5173
 cd ../.. && ./scripts/qa.sh status rednote-lite          # 十个节点全 done
 
-# 可视化 HTML 报告是可再生产物，不入库 —— 先重新生成再收口
+# 报告是可再生产物，落在 git-ignored 的 tests/qa/reports/ 下 —— 先重新生成再收口
 python3 scripts/qa-html-report.py rednote-lite \
   --result tests/qa/reports/rednote-lite/result.md \
   --out tests/qa/reports/rednote-lite/rednote-lite-full-qa-report-2026-12-13.html
@@ -195,6 +198,8 @@ tests/performance/          Lighthouse 性能监控
 knowledge/spec/             被测系统规格知识库（长期沉淀，不是产物）
 product/prds/               需求起点：product/（产品需求）· technical/（技术需求）
 design/                     设计稿与 UX 说明
+examples/rednote-lite/      走查用的示例站点
+examples/sample-reports/    两份入库的 HTML 报告（收口报告 + 用例浏览器）
 ```
 
 ## 接下来读什么

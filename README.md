@@ -98,11 +98,15 @@ Once it creates `.venv`, `qa.sh` uses it automatically — no need to remember `
 
 ### 2. Look at a completed run
 
+Open the two committed samples first — plain files, no setup: `examples/sample-reports/rednote-lite-full-qa-report.html`
+(the end-of-run report) and `examples/sample-reports/rednote-lite-cases-review.html` (the filterable case browser).
+Then reproduce them:
+
 ```bash
 cd examples/rednote-lite && npm install && npm run dev   # API :4000, web :5173
 cd ../.. && ./scripts/qa.sh status rednote-lite          # ten nodes, all done
 
-# the HTML report is a regenerable artifact and is not committed — rebuild it before closing
+# reports are regenerable artifacts under tests/qa/reports/, which is git-ignored — rebuild before closing
 python3 scripts/qa-html-report.py rednote-lite \
   --result tests/qa/reports/rednote-lite/result.md \
   --out tests/qa/reports/rednote-lite/rednote-lite-full-qa-report-2026-12-13.html
@@ -204,6 +208,8 @@ tests/performance/          Lighthouse performance monitoring
 knowledge/spec/             long-lived system knowledge (not per-feature output)
 product/prds/               requirement source: product/ or technical/
 design/                     design files and UX notes
+examples/rednote-lite/      demo site the walkthrough runs against
+examples/sample-reports/    two committed HTML reports (report + case browser)
 ```
 
 ## Where to read next

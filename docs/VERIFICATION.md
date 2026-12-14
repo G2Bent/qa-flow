@@ -106,6 +106,8 @@ assertion-strength lint reporting 0 new errors against its baseline.
 | `QA_FLOW` refused a compliant case table with "missing priority fields" | The pattern check was case-sensitive (`priority` vs `Priority`) | `contains_any` compares case-insensitively |
 | The close gate rejected a freshly generated HTML report with a sha mismatch | The generator hashed the markdown *after* rewriting its headings, so the hash never matched the raw file | The fingerprint is taken from the file as written on disk, before normalization |
 | A `release` run rejected `Confirmed` as a checklist conclusion | The conclusion vocabulary held only pass/fail/N-A | `Confirmed` / `Verified` / `Done` / `Ready` are accepted |
+| The report generator crashed with `TypeError: expected string or bytes-like object` on any report | The section pattern glued an ungrouped alternation to the capture group, so the group came back empty whenever a non-first title matched | The alternation is wrapped in `(?:...)`, and `_parse_open_bugs` reads the group defensively |
+| Open defects were only recognised with a single hard-coded id prefix | The bug-id pattern was written for one project's numbering scheme | The pattern accepts any `PREFIX-123` id (`PROJ-1234`, `JIRA-88`, `BUG-7`), in both `[bug] X-1` and `**X-1**` shapes |
 
 Two operational notes worth keeping:
 
