@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-derive-obligations — mechanically derive the case points that must be covered from the behavior model, and reconcile them with the real cases.
+derive-obligations — mechanically derive the case points that must be covered from the test points, and reconcile them with the real cases.
 
 The problem it solves (2026-08-17 review):
   \"what to test\" used to be listed from human or agent understanding; lint could check the **form** of written cases
   but never what **should have been written but was not**. Coverage was self-declared rather than a verifiable fact -> gaps invisible -> risk unquantifiable.
 
 Now:
-  behavior-model.yaml (describes behavior elements only)
+  test-points.yaml (describes behavior elements only)
     -> mechanically derives obligations (enum levels and transition edges, toggles, numeric domains, capacity limits, invariants)
     -> reconciles them with the case rows under tests/qa/functional/<domain>/
     -> every obligation lands in covered / waived / uncovered
@@ -137,7 +137,7 @@ def reconcile_enums(domain: str, model: dict) -> list[str]:
     if not unmatched:
         return []
     return [f"{len(unmatched)}/{len(labels)} item(s) in the requirement's enum list have"
-            f" no corresponding control in behavior-model — only modeled elements derive obligations, and unmodeled ones **never get any case**:"
+            f" no corresponding control in test-points — only modeled elements derive obligations, and unmodeled ones **never get any case**:"
             + ", ".join(unmatched[:8]) + ("…" if len(unmatched) > 8 else "")]
 
 
@@ -442,10 +442,10 @@ def covered_by(cases: list[dict], obl: dict, rule: dict) -> tuple[list[dict], st
 
 
 
-SCAFFOLD = """# behavior-model — <feature>
+SCAFFOLD = """# test-points — <feature>
 #
 # Describes behavior elements only, never cases. The case points that must be covered are derived by scripts/derive-obligations.py.
-# Modeling guide: tests/qa/_BEHAVIOR-MODEL-GUIDE.md
+# Modeling guide: tests/qa/_TEST-POINTS-GUIDE.md
 #
 # Coverage is best decided by citing the OBL id directly in the case row (zero ambiguity). matches keyword rules are only
 # a fallback when back-filling an existing requirement — new requirements should cite the OBL id.
@@ -510,13 +510,13 @@ def scaffold(domain: str) -> int:
     if not os.path.isdir(d):
         print(f"[ERR] domain directory does not exist: {os.path.relpath(d, REPO_ROOT)}")
         return 2
-    out = os.path.join(d, "00-behavior-model.yaml")
+    out = os.path.join(d, "00-test-points.yaml")
     if os.path.exists(out):
         print(f"[SKIP] already present, not overwritten: {os.path.relpath(out, REPO_ROOT)}")
         return 0
     open(out, "w", encoding="utf-8").write(SCAFFOLD.replace("<feature>", domain))
     print(f"[OK] scaffold generated: {os.path.relpath(out, REPO_ROOT)}")
-    print("     fill it in following tests/qa/_BEHAVIOR-MODEL-GUIDE.md, then run:")
+    print("     fill it in following tests/qa/_TEST-POINTS-GUIDE.md, then run:")
     print(f"     python3 scripts/derive-obligations.py {domain}")
     return 0
 
@@ -528,28 +528,28 @@ def main() -> None:
     ap.add_argument("--strict", action="store_true", help="exit 1 when uncovered > 0")
     ap.add_argument("--out", help="write a markdown coverage report")
     ap.add_argument("--init", action="store_true",
-                    help="generate a behavior-model scaffold for that domain (never overwrites an existing file)")
+                    help="generate a test-points scaffold for that domain (never overwrites an existing file)")
     args = ap.parse_args()
 
     if args.init:
         sys.exit(scaffold(args.domain))
 
-    model_path = os.path.join(REPO_ROOT, "tests", "qa", "functional", args.domain, "00-behavior-model.yaml")
+    model_path = os.path.join(REPO_ROOT, "tests", "qa", "functional", args.domain, "00-test-points.yaml")
     if not os.path.exists(model_path):
         # Explicit exemption for already-shipped requirements: back-filling a model for something in production has no value. But it must be
         # a recorded decision, not domains stuck at exit=2 forever — a permanent red trains people to ignore warnings.
         ex = os.path.join(REPO_ROOT, ".agents", "skills", "qa-skill", "references",
-                          "core", "behavior-model-exemptions.json")
+                          "core", "test-points-exemptions.json")
         try:
             reason = (json.load(open(ex, encoding="utf-8")).get("exempt") or {}).get(args.domain)
         except Exception:
             reason = None
         if reason:
-            print(f"[EXEMPT] {args.domain} is explicitly exempt from behavior-model: {reason}")
+            print(f"[EXEMPT] {args.domain} is explicitly exempt from test-points: {reason}")
             print("         the obligation layer stays off and only G1-G5 guard it; new domains always require a model. "
-                  "To enable it, remove that domain from behavior-model-exemptions.json.")
+                  "To enable it, remove that domain from test-points-exemptions.json.")
             sys.exit(0)
-        print(f"[ERR] missing behavior-model: {os.path.relpath(model_path, REPO_ROOT)}")
+        print(f"[ERR] missing test-points: {os.path.relpath(model_path, REPO_ROOT)}")
         sys.exit(2)
     model = yaml.safe_load(open(model_path, encoding="utf-8"))
 
@@ -649,7 +649,7 @@ def main() -> None:
 
     if args.out:
         lines = [f"# Coverage report — {args.domain}", "",
-                 f"> Derived and reconciled from `00-behavior-model.yaml` by `scripts/derive-obligations.py`.",
+                 f"> Derived and reconciled from `00-test-points.yaml` by `scripts/derive-obligations.py`.",
                  f"> obligations **{n}** ｜ covered **{len(cov)}** ｜ waived **{len(wav)}** ｜ **uncovered {len(unc)}**", "",
                  "## Uncovered (risk list)", ""]
         if unc:

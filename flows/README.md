@@ -21,7 +21,7 @@
 | 节点 | step prompt | 关键产物 |
 | --- | --- | --- |
 | gap-analysis | —— 规则见 sub-skill `qa-gap-analysis` | `product/prds/{product,technical}/<feature>.md` + 差异分析文档 |
-| behavior-model | —— 规则见 `docs/BEHAVIOR-MODEL.md` | `00-behavior-model.yaml` |
+| test-points | —— 规则见 `docs/TEST-POINTS.md` | `00-test-points.yaml` |
 | case-design | —— 规则见 `.agents/skills/qa-skill/sub-skills/qa-case-design/SKILL.md` | `02-functional-cases.md`（10 列用例表） |
 | case-review-design | —— 同上（评审段） | 评审文档（`## 结论` 里要有 `Pass`） |
 | development | —— 占位节点，产物是代码本身 | 无硬产物 |
@@ -34,8 +34,8 @@
 **前 4 个节点的规则不在 step prompt 里**，而是分三处：
 
 - 判定与写法：`.agents/skills/qa-skill/sub-skills/` 下对应的 sub-skill
-- 可直接抄的骨架：`assets/`（条款登记、差异分析、行为模型、用例表、manifest）
-- 为什么这么设计：`docs/`（`MANIFEST.md`、`BEHAVIOR-MODEL.md`）
+- 可直接抄的骨架：`assets/`（条款登记、差异分析、测试点、用例表、manifest）
+- 为什么这么设计：`docs/`（`MANIFEST.md`、`TEST-POINTS.md`）
 
 后段（execution-design 之后）的 step prompt 保留原来的详细版，因为那几段涉及
 真实执行、报告对账和发布口，细节多且改一次就要整段重读。

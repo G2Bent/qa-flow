@@ -10,7 +10,7 @@
 | 检查项 | 结论 | 证据 |
 | --- | --- | --- |
 | 条款覆盖完整性 | 通过 | `tests/qa/reports/rednote-lite/coverage-obligations.md`；`cmd: python3 scripts/derive-obligations.py rednote-lite` 输出 21/21 |
-| 行为模型义务落地 | 通过 | `tests/qa/functional/rednote-lite/00-behavior-model.yaml` 派生 21 条，uncovered 0 |
+| 测试点义务落地 | 通过 | `tests/qa/functional/rednote-lite/00-test-points.yaml` 派生 21 条，uncovered 0 |
 | 用例表格式与场景类型 | 通过 | `tests/qa/functional/rednote-lite/02-functional-cases.md:14` 起为 10 列；场景类型仅取 4 个合法值 |
 | 边界与非法输入覆盖 | 通过 | TC-RN-016 / TC-RN-017 / TC-RN-018 / TC-RN-019 覆盖评论 1 字、200 字、空白、201 字 |
 | 执行归属无待定 | 通过 | `tests/qa/functional/rednote-lite/04-execution-manifest.json` 中 30 条均落到 playwright 或 pytest |
@@ -27,7 +27,7 @@
 
 ## 评审发现
 
-零发现。判断依据：把上面 7 项逐条对到证据上，没有找到与 PRD / 行为模型冲突的用例，也没有找到无法断言的预期结果。查证范围：
+零发现。判断依据：把上面 7 项逐条对到证据上，没有找到与 PRD / 测试点冲突的用例，也没有找到无法断言的预期结果。查证范围：
 
 - `tests/qa/functional/rednote-lite/02-functional-cases.md` 全文 30 行，逐行比对 AC 与 OBL 引用
 - `tests/qa/reports/rednote-lite/coverage-obligations.md` 的 uncovered 一节为空

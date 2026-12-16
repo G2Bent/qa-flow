@@ -33,7 +33,7 @@ qa-flow 的答案是三件事：**状态机强制顺序**、**产物契约强制
 ## 流程
 
 ```
-gap-analysis → behavior-model → case-design → case-review-design → development
+gap-analysis → test-points → case-design → case-review-design → development
    → execution-design → case-review-execution → automation → execution → report → done
 ```
 
@@ -42,7 +42,7 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 
 | 阶段 | 发生什么 |
 |---|---|
-| 开发前 | 判定需求类型（产品 / 技术，判不出来问人）→ 落到 `product/prds/` 并给条款编号 → 建行为模型推出义务 → 设计用例，在设计评审里对齐 |
+| 开发前 | 判定需求类型（产品 / 技术，判不出来问人）→ 落到 `product/prds/` 并给条款编号 → 写测试点并推出义务 → 设计用例，在设计评审里对齐 |
 | 开发后 | 把用例映射成接口/UI 自动化，写脚本，真跑，出报告，收口 |
 
 三种执行 profile：`quick`（快反馈，不能收口）、`full`（默认）、`release`（`full` 再加一段必填的
@@ -67,7 +67,7 @@ gap-analysis → behavior-model → case-design → case-review-design → devel
 
 | 门禁 | 管什么 |
 |---|---|
-| G1–G3 | 条款编号完整、行为模型推出的义务全覆盖、证据信号（每条判定要带载荷，不能只写 `PASS` + 单号） |
+| G1–G3 | 条款编号完整、测试点推出的义务全覆盖、证据信号（每条判定要带载荷，不能只写 `PASS` + 单号） |
 | G4–G6 | 用例可追溯、断言字段矩阵、接口证据 |
 | G7–G8 | 断言强度（不许 `toBeTruthy` 式占位）、负控自证（失败必须真能变红） |
 | G9–G10 | 断言强度相对基线只减不增；HTTPRunner 每个 step 带 `${rt($response)}` 性能断言 |
@@ -201,7 +201,7 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 | 依赖 | 何时必需 | 说明 |
 |---|---|---|
 | bash、python3.9+ | 总是 | 状态机与门禁是 python 写的，`qa.sh` 只是外壳 |
-| **PyYAML**（`doctor --install` 会建 venv 装） | 走 `behavior-model` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv；`qa.sh` 会自动挑 `.venv` |
+| **PyYAML**（`doctor --install` 会建 venv 装） | 走 `test-points` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv；`qa.sh` 会自动挑 `.venv` |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | 首次 `npx` 会联网下载，离线环境需预装 |
 | `hrp`（HTTPRunner） | 只跑接口自动化时 | 不装也能完成到 `automation`，只是 `execution` 跑不了 |
 | `k6` | 只在声明了压测场景时 | 单二进制；`tests/performance/load` 有脚本后 `doctor` 会检查它 |
@@ -234,7 +234,7 @@ examples/sample-reports/    两份入库的 HTML 报告（收口报告 + 用例�
 | `docs/DEMO.md` | 静态示例的五分钟路径，含 7 个常见报错的真实原因 |
 | `docs/INTEGRATION.md` | 接进现有项目的两种方式与配置清单 |
 | `docs/MANIFEST.md` | 写 `04-execution-manifest.json`：字段规格 + 7 类报错 |
-| `docs/BEHAVIOR-MODEL.md` | 写 `00-behavior-model.yaml`：5 种控件怎么选、用错什么后果 |
+| `docs/TEST-POINTS.md` | 写 `00-test-points.yaml`：5 种控件怎么选、用错什么后果 |
 | `docs/RUNBOOK.md` | 人肉操作手册：一轮从哪开始、在哪停、出问题怎么排 |
 | `docs/PERFORMANCE.md` | 有性能需求时：三层怎么分、k6 场景、结果契约、G14 |
 | `docs/DEPENDENCIES.md` | 装依赖之前：三档依赖、`doctor` 用法、离线环境怎么预置 |
@@ -251,7 +251,7 @@ examples/sample-reports/    两份入库的 HTML 报告（收口报告 + 用例�
 | `requirement-clauses-template.md` | 条款登记（`tests/qa/functional/<feature>/00-*.md`） |
 | `gap-analysis-product-template.md` | gap-analysis（产品需求） |
 | `gap-analysis-technical-template.md` | gap-analysis（技术需求，没有 PRD 时用） |
-| `behavior-model-template.yaml` / `.example.yaml` | behavior-model |
+| `test-points-template.yaml` / `.example.yaml` | test-points |
 | `functional-cases-template.md` / `.example.md` | case-design（10 列用例表） |
 | `manifest-template.json` / `.example.json` | execution-design |
 | `baseline-probes.example.yaml` | 行为快照声明 |

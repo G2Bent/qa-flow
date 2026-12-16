@@ -2,7 +2,7 @@
 
 - 需求来源: product/prds/product/demo-checkout.md
 - 条款登记: tests/qa/functional/demo-checkout/00-requirement-clauses.md
-- 行为模型: tests/qa/functional/demo-checkout/00-behavior-model.yaml
+- 测试点: tests/qa/functional/demo-checkout/00-test-points.yaml
 - 表格规范: 10 列标准格式（`对应用户故事` 列同时承载条款编号与 OBL 义务编号）
 
 ## 功能测试用例

@@ -3,14 +3,14 @@
 > The table is a **machine-read contract**, not a document for humans. Three hard rules:
 > 1. It must be the standard 10-column table, in this exact order;
 > 2. `Scenario` accepts only `happy path / negative path / boundary / business error`;
-> 3. Clause ids (AC-n) and behavior-model obligation ids (OBL-xxx) both go in the `Clause / obligation` column.
+> 3. Clause ids (AC-n) and test-points obligation ids (OBL-xxx) both go in the `Clause / obligation` column.
 >
 > A row with a missing column or a wrong order is dropped entirely: coverage looks low and **nothing
 > reports an error**.
 
 - Requirement source: <product/prds/product/<feature>.md>
 - Clause registry: <tests/qa/functional/<feature>/00-requirement-clauses.md>
-- Behavior model: <tests/qa/functional/<feature>/00-behavior-model.yaml>
+- Test points: <tests/qa/functional/<feature>/00-test-points.yaml>
 - Table format: standard 10 columns
 
 ## Functional test cases

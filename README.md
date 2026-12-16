@@ -34,7 +34,7 @@ evidence**, and **13 close-gates that enforce closure**.
 ## The flow
 
 ```
-gap-analysis → behavior-model → case-design → case-review-design → development
+gap-analysis → test-points → case-design → case-review-design → development
    → execution-design → case-review-execution → automation → execution → report → done
 ```
 
@@ -43,7 +43,7 @@ actually satisfies its contract. Skipping a node, faking an artifact, or routing
 
 | Phase | What happens |
 |---|---|
-| Before development | Classify the requirement (product / technical — ask a human when it is unclear) → land it in `product/prds/` and number the clauses → build a behavior model and derive obligations → design cases, align them in a design review |
+| Before development | Classify the requirement (product / technical — ask a human when it is unclear) → land it in `product/prds/` and number the clauses → write the test points and derive obligations → design cases, align them in a design review |
 | After development | Map cases to API/UI automation, write the code, actually run it, produce the report, close the feature |
 
 Three execution profiles: `quick` (fast feedback, cannot close a feature), `full` (default), `release`
@@ -214,7 +214,7 @@ The workflow is stack-agnostic; only these layers are swapped:
 | Dependency | Needed when | Notes |
 |---|---|---|
 | bash, python3.9+ | Always | The state machine and gates are Python; `qa.sh` is a thin shell |
-| **PyYAML** (installed into a venv by `doctor --install`) | `behavior-model` / `baseline` nodes | System Python on macOS is externally managed; `qa.sh` picks `.venv` automatically |
+| **PyYAML** (installed into a venv by `doctor --install`) | `test-points` / `baseline` nodes | System Python on macOS is externally managed; `qa.sh` picks `.venv` automatically |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | First `npx` run downloads; pre-install in offline environments |
 | `hrp` (HTTPRunner) | Only for API automation | Can reach `automation` without it; only `execution` needs it |
 | `k6` | Only when a feature declares load scenarios | One binary; `doctor` checks it once `tests/performance/load` has scripts |
@@ -247,7 +247,7 @@ examples/sample-reports/    two committed HTML reports (report + case browser)
 | `docs/DEMO.md` | Five-minute walkthrough of the static example, with the real cause of seven common errors |
 | `docs/INTEGRATION.md` | Wiring this into an existing project, plus the config checklist |
 | `docs/MANIFEST.md` | Writing `04-execution-manifest.json`: field spec and seven error classes |
-| `docs/BEHAVIOR-MODEL.md` | Writing `00-behavior-model.yaml`: how to pick among the five control types |
+| `docs/TEST-POINTS.md` | Writing `00-test-points.yaml`: how to pick among the five control types |
 | `docs/RUNBOOK.md` | Human runbook: where a cycle starts, where it stops, how to debug |
 | `docs/PERFORMANCE.md` | Performance needs: three layers, k6 scenarios, the result contract, and G14 |
 | `docs/DEPENDENCIES.md` | Before installing anything: the three dependency tiers, `doctor`, offline setup |
@@ -265,7 +265,7 @@ pass the gates.
 | `requirement-clauses-template.md` | Clause registry (`tests/qa/functional/<feature>/00-*.md`) |
 | `gap-analysis-product-template.md` | gap-analysis, product requirement |
 | `gap-analysis-technical-template.md` | gap-analysis, technical requirement (no PRD) |
-| `behavior-model-template.yaml` / `.example.yaml` | behavior-model |
+| `test-points-template.yaml` / `.example.yaml` | test-points |
 | `functional-cases-template.md` / `.example.md` | case-design (10-column case table) |
 | `manifest-template.json` / `.example.json` | execution-design |
 | `baseline-probes.example.yaml` | Behavior snapshot declarations |

@@ -1,7 +1,7 @@
 # Run the example in 5 minutes
 
 The example feature is `demo-checkout` (a checkout coupon). It genuinely runs **6 of the 10 nodes**, and every
-artifact stays in the repository: requirement → gap analysis → behavior model → cases → design review →
+artifact stays in the repository: requirement → gap analysis → test points → cases → design review →
 execution design plus manifest.
 
 After running it you know what each node "actually has to deliver and what the gate really blocks" — faster
@@ -15,7 +15,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r scripts/requirements.txt
 ```
 
-`behavior-model` and `baseline` need PyYAML. **The python3 shipped with macOS usually has no PyYAML**, and
+`test-points` and `baseline` need PyYAML. **The python3 shipped with macOS usually has no PyYAML**, and
 without it `derive-obligations.py` fails with an ImportError — the most common first-use blocker.
 
 Node is needed only for Playwright / Lighthouse runs (`npx tsx`, `npx playwright`).
@@ -41,7 +41,7 @@ Artifacts live in `tests/qa/functional/demo-checkout/`:
 | File | Node |
 | --- | --- |
 | `00-requirement-clauses.md` | clause registry (G1 reads this) |
-| `00-behavior-model.yaml` | behavior-model |
+| `00-test-points.yaml` | test-points |
 | `00-baseline-probes.yaml` | behavior snapshot declarations |
 | `01-gap-analysis.md` | gap-analysis |
 | `02-functional-cases.md` | case-design (the 10-column case table) |
@@ -60,7 +60,7 @@ obligations 17 | covered 17 | waived 0 | uncovered 0
 coverage 17/17 = 100% (waivers are not counted as coverage)
 ```
 
-The 17 obligations are derived mechanically from 3 controls and 2 invariants in `00-behavior-model.yaml`, not
+The 17 obligations are derived mechanically from 3 controls and 2 invariants in `00-test-points.yaml`, not
 listed by hand. Delete an `OBL-xxx` from any case row and rerun: coverage drops immediately — that is what
 makes it stronger than "listing cases from experience".
 
@@ -89,10 +89,10 @@ rm -f tests/qa/workflows/demo-checkout.json     # clear the state and restart fr
 ./scripts/qa.sh enter demo-checkout gap-analysis
 ./scripts/qa.sh complete demo-checkout gap-analysis \
   --artifact tests/qa/functional/demo-checkout/01-gap-analysis.md
-# -> advances to behavior-model
+# -> advances to test-points
 
-./scripts/qa.sh complete demo-checkout behavior-model \
-  --artifact tests/qa/functional/demo-checkout/00-behavior-model.yaml
+./scripts/qa.sh complete demo-checkout test-points \
+  --artifact tests/qa/functional/demo-checkout/00-test-points.yaml
 # -> derives the 17 obligations
 
 ./scripts/qa.sh complete demo-checkout case-design \

@@ -5,7 +5,7 @@
 ```
 tests/qa/functional/<feature>/
   00-requirement-clauses.md   需求条款（AC/US/FLOW/REQ/SPEC 编号）
-  00-behavior-model.yaml      行为模型（推 obligations）
+  00-test-points.yaml      测试点（推 obligations）
   00-baseline-probes.yaml     行为基线探针（可选）
   01-gap-analysis.md          差异分析（产品需求 / 技术需求两套模板）
   02-functional-cases.md      功能用例（10 列表格）

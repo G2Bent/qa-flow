@@ -12,7 +12,7 @@
   "last_execution_profile": "full",
   "passed_nodes": [
     "gap-analysis",
-    "behavior-model",
+    "test-points",
     "case-design",
     "case-review-design",
     "execution-design",
@@ -34,10 +34,10 @@
       "started_at": "2026-12-13T17:52:43+08:00",
       "completed_at": "2026-12-13T17:52:43+08:00"
     },
-    "behavior-model": {
+    "test-points": {
       "status": "done",
       "artifacts": [
-        "tests/qa/functional/rednote-lite/00-behavior-model.yaml"
+        "tests/qa/functional/rednote-lite/00-test-points.yaml"
       ],
       "decision": null,
       "profile": null,

@@ -46,7 +46,7 @@ The examples below use `checkout-coupon`.
 | Step | Node | What you are actually doing | Completion command |
 |---|---|---|---|
 | 1 | `gap-analysis` | **judge the requirement type first** (product / technical; ask the requester when unsure) → record it under `product/prds/{product,technical}/<feature>.md` → break it into **numbered clauses** (`AC-n` for product, `SPEC-n` for technical) → produce the gap list | `complete … gap-analysis` |
-| 2 | `behavior-model` | define controls / effect_chains / events / invariants so the tooling can derive the obligations | `complete … behavior-model` |
+| 2 | `test-points` | define controls / effect_chains / events / invariants so the tooling can derive the obligations | `complete … test-points` |
 | 3 | `case-design` | write functional cases per clause, each case tied to a clause id | `complete … case-design --author <id>` |
 | 4 | `case-review-design` | **a different person reviews** (reviewer ≠ author), every checklist row carries evidence, zero findings state the checked scope | `complete … case-review-design --reviewer <id> --decision Pass` |
 | 5 | `development` | a placeholder: record "in development", **design no API tests or automation yet** | `complete … development` |
@@ -126,7 +126,7 @@ FAIL names the node:
 | What the gate says | Which node to fix |
 |---|---|
 | missing clause ids / placeholder sections | `gap-analysis` |
-| obligations uncovered | `behavior-model` or `case-design` |
+| obligations uncovered | `test-points` or `case-design` |
 | assertions too weak / wrong fields | `automation` |
 | missing negative-control evidence | `automation` |
 | missing rt assertion | `automation` |
@@ -176,6 +176,6 @@ python3 scripts/qa-flow-selftest.py --keep   # leave the tree behind for inspect
 ```
 
 It builds a synthetic feature (`flowselftest`) and walks it from gap-analysis to done, injecting counter-examples
-along the way (missing clause ids, TBD sections, bypassing the behavior model, manifest drift, hollow stub
+along the way (missing clause ids, TBD sections, bypassing the test points, manifest drift, hollow stub
 scripts, fake negative controls ...); anything it fails to block is a regression. It cleans up afterwards and
 leaves no artifacts behind.

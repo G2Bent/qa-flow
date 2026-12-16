@@ -1,6 +1,6 @@
-# 行为模型：结算页优惠码
+# 测试点：结算页优惠码
 # 作用：把「需求里散落的约束」翻译成机器可派生的 obligation 集合。
-# 写法参考：assets/behavior-model-template.yaml
+# 写法参考：assets/test-points-template.yaml
 feature: demo-checkout
 
 # ---- 控件 1：优惠码状态（互斥枚举）----

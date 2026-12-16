@@ -1,6 +1,6 @@
 # 覆盖报告 — rednote-lite
 
-> 由 `scripts/derive-obligations.py` 从 `00-behavior-model.yaml` 机械派生并对账生成。
+> 由 `scripts/derive-obligations.py` 从 `00-test-points.yaml` 机械派生并对账生成。
 > obligations **21** ｜ covered **21** ｜ waived **0** ｜ **uncovered 0**
 
 ## 未覆盖（风险清单）

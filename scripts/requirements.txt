@@ -6,13 +6,13 @@
 #
 # Why a venv is mandatory: the python3 shipped with macOS is externally managed and
 # `pip install --user` is refused, so PyYAML cannot be installed without isolation —
-# and the behavior-model and baseline nodes both need it.
+# and the test-points and baseline nodes both need it.
 #
 # Adding a dependency:
 #   1. pin the version (`name==x.y.z`, never a bare name — unreproducible)
 #   2. put a comment beside it saying why it is needed and which code uses it
 
-# The behavior-model deriver (scripts/derive-obligations.py) and the behavior baseline
+# The test-points deriver (scripts/derive-obligations.py) and the behavior baseline
 # (scripts/baseline.py) both read YAML; this is their only third-party dependency.
 PyYAML==6.0.2
 

@@ -10,7 +10,7 @@
 | 检查项 | 结论 | 证据 |
 | --- | --- | --- |
 | 条款覆盖完整性 | 通过 | `tests/qa/functional/demo-checkout/00-requirement-clauses.md`；`cmd: python3 scripts/derive-obligations.py demo-checkout` 输出 17/17 |
-| 行为模型义务覆盖 | 通过 | `tests/qa/functional/demo-checkout/00-behavior-model.yaml` 派生 17 条，uncovered 0 |
+| 测试点义务覆盖 | 通过 | `tests/qa/functional/demo-checkout/00-test-points.yaml` 派生 17 条，uncovered 0 |
 | 用例表格式与场景类型 | 通过 | `tests/qa/functional/demo-checkout/02-functional-cases.md` 为 10 列，场景类型仅取 4 个合法值 |
 | 执行归属明确 | 通过 | `tests/qa/functional/demo-checkout/04-execution-manifest.json` 中 14 条均有 execution_type |
 | 边界与非法输入 | 通过 | TC-DEMO-009 / TC-DEMO-011 / TC-DEMO-013 / TC-DEMO-014 覆盖面额上下界、非数字、空值 |

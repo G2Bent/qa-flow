@@ -144,7 +144,7 @@ most needed**:
 | F2 | `load_cases` dropped case rows with fewer than 9 columns without saying anything | obligation coverage read as 0/N, looking like "no case references an OBL", while G1 parsed the same file more loosely — two gates using different standards. Now it errors with exit 2 |
 | F3 | `number_input` derived only the min side, ignoring a declared `max` | upper-bound overflow had zero coverage — exactly the shape this mechanism exists to prevent. `boundary_max` / `invalid_above_max` added |
 | F4 | an unknown top-level key (writing `controls` as `toggles`) was silently ignored, and an `invariants` entry missing `text` threw a KeyError traceback | the model looked complete while deriving 0 obligations. Both now fail loudly |
-| F5 | `qa.sh --help`'s node list omitted `behavior-model` | newcomers never learned the node existed |
+| F5 | `qa.sh --help`'s node list omitted `test-points` | newcomers never learned the node existed |
 | F7 | C1 (illegal scenario type) was warning-only, while C10 compared the string `scenario === '<boundary>'` | **one warning silently disabled another gate**: writing "boundary values" made C10 report a missing boundary case (misleading). C1 now blocks, and C10 says "undeterminable" in that case |
 | F8 | the rt lint scanned the whole repository, including files claiming to be `planned` placeholders | `can-close <new feature>` was blocked by another demo's debt. A `--feature` scope plus placeholder exclusion was added |
 | - | G5's `automation_waivers` only accepted `case_id`, so writing `case` was judged invalid and reported "missing reason/approved_by" (pointing at the wrong cause) | the only legal escape hatch was unusable |
@@ -352,6 +352,6 @@ That layer is not built yet and is a known gap.
 
 - G1 guarantees only that a clause is **referenced**, not that the referencing case verifies its semantics
 - G5 guarantees only that the script **references a case id and its assertions are not homogeneous**, not that the
-  assertion verifies the right thing (that needs the behavior-model / obligation layer)
+  assertion verifies the right thing (that needs the test-points / obligation layer)
 - none of them catches "the requirement itself omitted something" — that is the job of the reverse reconciliation in
-  `_BEHAVIOR-MODEL-GUIDE.md` and the behavior diffing in `_BASELINE-GUIDE.md`
+  `_TEST-POINTS-GUIDE.md` and the behavior diffing in `_BASELINE-GUIDE.md`

@@ -95,7 +95,7 @@ PRD = """# selftest synthetic requirement
 - the threshold is in hours, so end-to-end waiting is expensive; this round reads the backend model instead
 
 ## Open questions
-- None: the combination state is covered by the CON-combo constraint and registered in the behavior model
+- None: the combination state is covered by the CON-combo constraint and registered in the test points
 """
 
 SCOPE_BAD_NO_CLAUSE = """# selftest gap analysis
@@ -411,13 +411,13 @@ REVIEW_DESIGN = """# selftest case design review
 
 - Reviewer: selftest-reviewer
 - Reviewing node: case-design
-- Review inputs: requirement clauses / behavior model / case table (never implementation code, per contract)
+- Review inputs: requirement clauses / test points / case table (never implementation code, per contract)
 
 ## Checklist
 | Check | Decision | Evidence |
 | --- | --- | --- |
 | every requirement clause turned into a case | Pass | AC-001 in TC-FS-001 / TC-FS-004, AC-002 in TC-FS-008 / TC-FS-011 |
-| behavior-model obligations fully covered | Pass | all 14 obligations map to TC-FS-001..TC-FS-014 |
+| test-points obligations fully covered | Pass | all 14 obligations map to TC-FS-001..TC-FS-014 |
 | boundaries covered as pairs | Pass | TC-FS-008 / TC-FS-009 pair with TC-FS-010 / TC-FS-011 |
 | does it verify the change really takes effect, not only persistence | Pass | TC-FS-004 Layer 4 covers the runtime chain |
 
@@ -667,7 +667,7 @@ def main() -> int:
 
         # ---- V4: the bypass path (a real hole measured on 2026-08-20) ----
         # INITIAL_NODES allows starting straight at case-design while CLOSE-GATE-03 used to require neither
-        # gap-analysis nor behavior-model → the whole obligation machinery could be bypassed and the requirement still closed.
+        # gap-analysis nor test-points → the whole obligation machinery could be bypassed and the requirement still closed.
         print("\n[2c] bypass path")
         write(f"{FUNC}/01-cases.md", cases_md(cols=10))
         rc, out = sh(["bash", "scripts/qa.sh", "enter", F + "-bypass", "case-design"])
@@ -677,8 +677,8 @@ def main() -> int:
         write(f"tests/qa/functional/{_bp}/01-cases.md", cases_md(cols=10))
         rc, out = qa("complete", _bp, "case-design", "--artifact",
                      f"tests/qa/functional/{_bp}/01-cases.md", "--author", "selftest-bypass")
-        expect_block("V4 starting at case-design without a behavior-model must block (never pass silently)",
-                     out, rc, "missing behavior-model")
+        expect_block("V4 starting at case-design without a test-points must block (never pass silently)",
+                     out, rc, "missing test-points")
         shutil.rmtree(os.path.join(ROOT, "tests/qa/functional", _bp), ignore_errors=True)
         for _f in (f"tests/qa/workflows/{_bp}.json",):
             try:
@@ -687,45 +687,45 @@ def main() -> int:
                 pass
         os.remove(os.path.join(ROOT, FUNC, "01-cases.md"))
 
-        # ---- behavior-model ----
-        print("\n[3] behavior-model")
-        rc, out = qa("complete", F, "behavior-model", "--artifact", f"{FUNC}/00-scope.md")
-        expect_block("a missing behavior-model must block", out, rc, "missing behavior-model")
+        # ---- test-points ----
+        print("\n[3] test-points")
+        rc, out = qa("complete", F, "test-points", "--artifact", f"{FUNC}/00-scope.md")
+        expect_block("a missing test-points must block", out, rc, "missing test-points")
 
         # Defect F4: unknown top-level keys were ignored silently / a missing `text` on invariants raised a raw KeyError
-        write(f"{FUNC}/00-behavior-model.yaml", MODEL_BAD_KEYS)
+        write(f"{FUNC}/00-test-points.yaml", MODEL_BAD_KEYS)
         rc, out = sh([sys.executable, "scripts/derive-obligations.py", F])
         check("F4 an unrecognized top-level key must be reported (it used to be ignored silently)", "unrecognized top-level key" in out, out)
         check("F4 an invariant without text must be an error, not a KeyError",
               "missing id or text" in out and "Traceback" not in out, out)
-        rc, out = qa("complete", F, "behavior-model", "--artifact", f"{FUNC}/00-behavior-model.yaml")
+        rc, out = qa("complete", F, "test-points", "--artifact", f"{FUNC}/00-test-points.yaml")
         check("a structurally broken model must block (0 obligations / cannot derive)",
               rc != 0 and ("could not derive obligations" in out or "0 obligation" in out), out)
 
-        # V9: a new requirement must not skip behavior-model (both bypass paths have to be closed).
+        # V9: a new requirement must not skip test-points (both bypass paths have to be closed).
         # An already-shipped requirement may be explicitly exempted (with a date and a reason), but a new domain always needs one — the mechanism guards whatever comes next.
         rc, out = sh([sys.executable, "scripts/derive-obligations.py", "brandnew_unregistered"])
         check("V9 a new, unregistered domain without a model must be an error (never pass silently)",
-              rc != 0 and ("missing behavior-model" in out or "domain directory does not exist" in out), out)
+              rc != 0 and ("missing test-points" in out or "domain directory does not exist" in out), out)
 
         # V8: reconciliation between the requirement's enums and the model's controls.
         # Measured in the 2026-08-20 redo round: building the model twice for the same requirement derived 22 versus 47 obligations —
         # every missing one was a control the requirement's enum list declared but the model never built. The obligation machinery guarantees
         # "a modeled element gets cases", not "every element in the requirement is modeled".
         write(f"{FUNC}/00-enums.md", ENUM_DOC)
-        write(f"{FUNC}/00-behavior-model.yaml", MODEL_GOOD)   # no file-format control here
+        write(f"{FUNC}/00-test-points.yaml", MODEL_GOOD)   # no file-format control here
         rc, out = sh([sys.executable, "scripts/derive-obligations.py", F])
         check("V8 an element in the requirement's enum list with no control in the model must be reported (otherwise it gets zero cases)",
               "have no corresponding control" in out, out)
         os.remove(os.path.join(ROOT, FUNC, "00-enums.md"))
 
         # Defect F3: a declared max never derived an upper-bound obligation
-        write(f"{FUNC}/00-behavior-model.yaml", MODEL_GOOD)
+        write(f"{FUNC}/00-test-points.yaml", MODEL_GOOD)
         rc, out = sh([sys.executable, "scripts/derive-obligations.py", F])
         check("F3 a number_input with a declared max must derive the upper-bound obligation",
               "OBL-threshold-boundary_max" in out and "OBL-threshold-invalid_above_max" in out, out)
-        rc, out = qa("complete", F, "behavior-model", "--artifact", f"{FUNC}/00-behavior-model.yaml")
-        expect_pass("behavior-model passes on a compliant artifact", out, rc)
+        rc, out = qa("complete", F, "test-points", "--artifact", f"{FUNC}/00-test-points.yaml")
+        expect_pass("test-points passes on a compliant artifact", out, rc)
 
         # ---- case-design ----
         print("\n[4] case-design")
@@ -848,7 +848,7 @@ def main() -> int:
             ("a refusal-style reason", "just don't want to write it", "unacceptable reason"),
             ("a valid reason but 100% waived", "the downstream service is not deployed to the test environment yet, so the trigger cannot be constructed this round", "entirely by waiver"),
         ):
-            write(f"tests/qa/functional/{_wp}/00-behavior-model.yaml",
+            write(f"tests/qa/functional/{_wp}/00-test-points.yaml",
                   "feature: waiveselftest\ncontrols:\n  - id: sw\n    name: push switch\n"
                   "    kind: toggle\ninvariants: []\nwaivers:\n"
                   + "".join(f"  - {{obligation: OBL-sw-{k}, reason: {reason}, "

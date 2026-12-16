@@ -2,7 +2,7 @@
 
 - 需求来源: product/prds/product/rednote-lite.md
 - 条款登记: tests/qa/functional/rednote-lite/00-requirement-clauses.md
-- 行为模型: tests/qa/functional/rednote-lite/00-behavior-model.yaml（21 条义务）
+- 测试点: tests/qa/functional/rednote-lite/00-test-points.yaml（21 条义务）
 - 被测站点: examples/rednote-lite（API :4000 / Web :5173，`POST /api/dev/reset` 可回种子态）
 
 ## 功能测试用例

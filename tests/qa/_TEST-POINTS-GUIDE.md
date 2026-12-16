@@ -1,6 +1,6 @@
-# The behavior-model guide
+# The test-points guide
 
-> One `tests/qa/functional/<feature>/00-behavior-model.yaml` per feature.
+> One `tests/qa/functional/<feature>/00-test-points.yaml` per feature.
 > **It is not a case set; it is the mechanical source of "what must be tested".**
 >
 > Origin: a requirement kept escaping coverage — switching a scope from Specific to All stopped triggering the
@@ -13,7 +13,7 @@
 ## Where it sits in the flow
 
 ```
-gap-analysis → behavior-model → case-design → case-review-design → …
+gap-analysis → test-points → case-design → case-review-design → …
                     ↑                ↑
               modeling (this doc)   gate: uncovered > 0 does not pass
 ```

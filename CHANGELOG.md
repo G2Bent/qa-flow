@@ -4,6 +4,13 @@
 
 ## Unreleased
 
+### 节点更名
+
+- 节点 `behavior-model` 更名为 `test-points`，产物 `00-behavior-model.yaml` 更名为 `00-test-points.yaml`
+- 同步更名：`docs/TEST-POINTS.md`、`tests/qa/_TEST-POINTS-GUIDE.md`、`assets/test-points-template.yaml`、
+  `assets/test-points-example.yaml`、`references/core/test-points-exemptions.json`
+- 已有工作流状态文件里的旧节点名需一并迁移（示例 `tests/qa/workflows/*.json` 已更新）
+
 ### 压测（性能第三层）
 
 - 新增 `[CLOSE-GATE-14]`：manifest 声明 `performance` 时必须给结果——每场景一份 JSON，p95/错误率/rps
@@ -30,9 +37,9 @@
 
 ### 流程
 
-- 10 节点状态机：`gap-analysis → behavior-model → case-design → case-review-design → development → execution-design → case-review-execution → automation → execution → report → done`
+- 10 节点状态机：`gap-analysis → test-points → case-design → case-review-design → development → execution-design → case-review-execution → automation → execution → report → done`
 - 节点内前置条件、完成条件、自动推进与人工 `enter` 并存；`development` 只作占位，不产生 QA 产物
-- 首次接入时任一初始节点（`gap-analysis` / `behavior-model` / `case-design`）都可以先做
+- 首次接入时任一初始节点（`gap-analysis` / `test-points` / `case-design`）都可以先做
 
 ### 产物契约
 
@@ -52,7 +59,7 @@
 ### 工具
 
 - `qa.sh`：`init | enter | complete | status | route | profile | can-close | lint-manifest | check-review | lint-docs | rerun-failed`
-- `derive-obligations.py`（行为模型推义务）、`baseline.py`（快照采集与差分）、`qa-gates.py`（批量审计）、`negative-control.py`（负控台账）、`gen-cases-report.py`（用例报告一致性）、`qa-html-report.py`（可视化报告）
+- `derive-obligations.py`（测试点推义务）、`baseline.py`（快照采集与差分）、`qa-gates.py`（批量审计）、`negative-control.py`（负控台账）、`gen-cases-report.py`（用例报告一致性）、`qa-html-report.py`（可视化报告）
 - 端到端自检 `scripts/qa-flow-selftest.py`：60 条断言，含反例注入
 - GitHub Actions：push / PR 跑文档校验、自检、示例产物一致性
 

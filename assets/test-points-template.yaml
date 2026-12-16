@@ -1,7 +1,7 @@
-# 行为模型模板 —— 把「需求里散落的约束」翻译成机器可派生的 obligation
+# 测试点模板 —— 把「需求里散落的约束」翻译成机器可派生的 obligation
 #
 # 怎么用：
-#   1) cp assets/behavior-model-template.yaml tests/qa/functional/<feature>/00-behavior-model.yaml
+#   1) cp assets/test-points-template.yaml tests/qa/functional/<feature>/00-test-points.yaml
 #   2) 或者直接生成一份带注释的骨架：python3 scripts/derive-obligations.py <feature> --init
 #   3) 每写一个控件就跑一次：
 #        python3 scripts/derive-obligations.py <feature> --strict

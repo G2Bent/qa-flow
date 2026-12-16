@@ -1,7 +1,7 @@
 # AGENTS.md — integration guide for AI coding agents (Codex / Claude Code / others)
 
 This repository is a **portable, AI-native QA flow framework**. It turns the chain
-"requirement → gap analysis → behavior model → case design → review → execution design →
+"requirement → gap analysis → test points → case design → review → execution design →
 automation → execution → report → close" into a flow with a **state machine, close gates and
 artifact contracts**, so an agent can run it end to end instead of improvising each time.
 
@@ -31,7 +31,7 @@ references you need. Do not work from memory or from a flow copied from somewher
 | # | Node | Key artifacts | What you do |
 |---|---|---|---|
 | 1 | `gap-analysis` | requirement recorded + gap analysis doc | **Classify the requirement first** (product vs technical; ask the human if unclear), record it under `product/prds/{product,technical}/<feature>.md`, split it into numbered clauses (`AC-n` / `SPEC-n`), then produce the gap list |
-| 2 | `behavior-model` | `00-behavior-model.yaml` | Model controls / effect_chains / events / invariants; `derive-obligations` must yield more than zero obligations |
+| 2 | `test-points` | `00-test-points.yaml` | Model controls / effect_chains / events / invariants; `derive-obligations` must yield more than zero obligations |
 | 3 | `case-design` | functional case doc | Cases reference clause ids and cover every obligation or carry an explicit waiver; completing it requires `--author <your id>` (`QA_AUTHOR` works too), otherwise the later review cannot prove a different person reviewed |
 | 4 | `case-review-design` | review doc + `--reviewer` + `--decision` | **A different person must review**: the reviewer cannot be the case-design author; every checklist row carries an evidence pointer; zero findings require stating the scope you searched (see `assets/case-review-template.md`) |
 | 5 | `development` | placeholder node | Only records "in development"; no interface or automation design here |
@@ -56,7 +56,7 @@ a friendly message:
 | File | Who reads it | What happens if missing |
 | --- | --- | --- |
 | `00-<name>.md` (clause registry) | G1 clause coverage | nothing to count — coverage cannot be computed |
-| `00-behavior-model.yaml` | behavior-model node + obligation reconciliation | zero obligations derived, node does not pass |
+| `00-test-points.yaml` | test-points node + obligation reconciliation | zero obligations derived, node does not pass |
 | `00-baseline-probes.yaml` | behavior snapshot taken after case-review-design | missing probe declarations / missing pre-development snapshot |
 
 Clause registry only recognizes the `AC` / `US` / `FLOW` / `REQ` / `SPEC` prefixes. The
@@ -82,7 +82,7 @@ run `--install` — and only continue after they confirm. Do not discover missin
 through; that is the most common reason people abandon this flow.
 
 `qa.sh` picks its own interpreter (`QA_PYTHON` > `.venv` > system `python3`), so creating a venv is
-enough — no `source` step. `behavior-model` and `baseline` parse YAML; without PyYAML they fail with
+enough — no `source` step. `test-points` and `baseline` parse YAML; without PyYAML they fail with
 ImportError, and on macOS the system Python cannot install it, which is why `doctor` builds a venv.
 
 ## 4. Configuration
@@ -98,7 +98,7 @@ variables as environment variables — no `qa.env` file needed.
 .agents/skills/qa-skill/   rule layer: top-level controller + 9 sub-skills + reference contracts
 flows/qa/                  orchestration layer: per-node step prompts (the only entry is scripts/qa.sh)
 assets/                    template layer: skeletons and runnable examples for clause registry / gap analysis /
-                           behavior model / case table / manifest
+                           test points / case table / manifest
 scripts/                   engine layer: qa.sh (state machine, gates), report generators, linters
 tests/{qa,integration,e2e,performance}/   artifact layer: cases, API tests, UI automation, load tests
 knowledge/spec/            specification knowledge about the system under test (persistent, not an artifact)

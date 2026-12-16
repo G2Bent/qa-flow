@@ -37,7 +37,7 @@ Usage:
 
 Nodes:
   gap-analysis
-  behavior-model
+  test-points
   case-design
   case-review-design
   development
@@ -70,7 +70,7 @@ Usage:
 Rules:
   - gap-analysis requires the requirement to be recorded (product/prds/{product|technical}/<feature>.md) +
     a gap analysis declaring requirement type / source / baseline (G1/G2: clause ids + non-placeholder sections)
-  - behavior-model requires 00-behavior-model.yaml and must derive >0 obligations
+  - test-points requires 00-test-points.yaml and must derive >0 obligations
   - case-design requires a functional case document (G1 + obligations fully covered or explicitly waived)
   - case-design / execution-design require --author (or QA_AUTHOR): review nodes
     compare the reviewer against it, so "who wrote it" must be on record
@@ -96,7 +96,7 @@ Usage:
 
 Marks a QA node as in progress. New workflows can only start from:
   - gap-analysis
-  - behavior-model
+  - test-points
   - case-design
 EOF
       ;;
@@ -260,7 +260,7 @@ ARGS = sys.argv[3:]
 
 STATE_NODES = [
     "gap-analysis",
-    "behavior-model",
+    "test-points",
     "case-design",
     "case-review-design",
     "development",
@@ -273,7 +273,7 @@ STATE_NODES = [
 ]
 COMPLETABLE_NODES = {
     "gap-analysis",
-    "behavior-model",
+    "test-points",
     "case-design",
     "case-review-design",
     "execution-design",
@@ -282,7 +282,7 @@ COMPLETABLE_NODES = {
     "execution",
     "report",
 }
-INITIAL_NODES = {"gap-analysis", "behavior-model", "case-design"}
+INITIAL_NODES = {"gap-analysis", "test-points", "case-design"}
 # These two nodes get reviewed afterwards; their author must be traceable, otherwise "a different person" cannot be judged.
 AUTHOR_REQUIRED_NODES = {"case-design", "execution-design"}
 CURRENT_AUTHOR = ""
@@ -293,8 +293,8 @@ REVIEW_UPSTREAM = {
     "case-review-execution": "execution-design",
 }
 NEXT_NODE = {
-    "gap-analysis": "behavior-model",
-    "behavior-model": "case-design",
+    "gap-analysis": "test-points",
+    "test-points": "case-design",
     "case-design": "case-review-design",
     "case-review-design": "development",
     "development": "execution-design",
@@ -307,7 +307,7 @@ NEXT_NODE = {
 }
 SUB_SKILL = {
     "gap-analysis": "qa-gap-analysis",
-    "behavior-model": "qa-behavior-model",
+    "test-points": "qa-test-points",
     "case-design": "qa-case-design",
     "case-review-design": "qa-case-review",
     "development": "development",
@@ -320,7 +320,7 @@ SUB_SKILL = {
 }
 PHASE_NAME = {
     "gap-analysis": "gap analysis before test design",
-    "behavior-model": "behavior modeling (derives the case points that must be covered)",
+    "test-points": "test point derivation (derives the case points that must be covered)",
     "case-design": "QA design before development",
     "case-review-design": "pre-development review",
     "development": "development",
@@ -2840,13 +2840,13 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
         errors.append("[CLOSE-GATE-02] report node must be completed before close gate")
 
     # [CLOSE-GATE-03] each required node must be done
-    # A gap measured on 2026-08-20: the old checklist had neither gap-analysis nor behavior-model, while
-    # INITIAL_NODES allowed starting straight at case-design -> **the whole behavior-model + obligation
+    # A gap measured on 2026-08-20: the old checklist had neither gap-analysis nor test-points, while
+    # INITIAL_NODES allowed starting straight at case-design -> **the whole test-points + obligation
     # mechanism could be bypassed completely and the case still closed**. They are in the list now; older workflows
     # without the key (built before that node existed) only warn, so existing ones are not cut off at once.
     for node in [
         "gap-analysis",
-        "behavior-model",
+        "test-points",
         "case-design",
         "case-review-design",
         "execution-design",
@@ -2858,12 +2858,12 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
         entry = state["nodes"].get(node)
         if entry is None:
             continue
-        # Grace for old workflows: `behavior-model` was added later, and load_state fills it into existing
+        # Grace for old workflows: `test-points` was added later, and load_state fills it into existing
         # state (status=not_started). The test is later nodes done but this one never started —
         # which means the workflow predates that node rather than someone skipping it.
-        if (node == "behavior-model" and entry.get("status") == "not_started"
+        if (node == "test-points" and entry.get("status") == "not_started"
                 and state["nodes"].get("case-design", {}).get("status") == "done"):
-            print("  ⚠ [CLOSE-GATE-03] this workflow predates the behavior-model node,"
+            print("  ⚠ [CLOSE-GATE-03] this workflow predates the test-points node,"
                   " so it is not checked this time; new requirements always require it to be done")
             continue
         if entry.get("status") != "done":
@@ -3400,17 +3400,17 @@ def cases_report_freshness_errors(feature: str) -> list[str]:
     ]
 
 
-def behavior_model_path(feature: str):
-    return REPO_ROOT / "tests" / "qa" / "functional" / feature / "00-behavior-model.yaml"
+def test_points_path(feature: str):
+    return REPO_ROOT / "tests" / "qa" / "functional" / feature / "00-test-points.yaml"
 
 
-def validate_behavior_model(feature: str) -> list[str]:
-    """behavior-model gate: the model must exist and must be able to derive obligations."""
-    mp = behavior_model_path(feature)
+def validate_test_points(feature: str) -> list[str]:
+    """test-points gate: the model must exist and must be able to derive obligations."""
+    mp = test_points_path(feature)
     if not mp.exists():
         return [
-            f"missing behavior-model: {mp.relative_to(REPO_ROOT)}",
-            "  the behavior model is the only mechanical source of what to test; without it coverage is declared by hand and missed coverage stays invisible",
+            f"missing test-points: {mp.relative_to(REPO_ROOT)}",
+            "  the test points file is the only mechanical source of what to test; without it coverage is declared by hand and missed coverage stays invisible",
         ]
     proc = subprocess.run(
         [sys.executable, "scripts/derive-obligations.py", feature, "--json"],
@@ -3418,14 +3418,14 @@ def validate_behavior_model(feature: str) -> list[str]:
     )
     if proc.returncode not in (0, 1):
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        return [f"behavior-model could not derive obligations: {tail[-1] if tail else 'unknown error'}"]
+        return [f"test-points could not derive obligations: {tail[-1] if tail else 'unknown error'}"]
     try:
         data = json.loads(proc.stdout)
     except Exception:
         return ["the derive-obligations output cannot be parsed"]
     if not data.get("total"):
-        return ["behavior-model derived 0 obligations — the model describes no behavior element"]
-    print(f"--- behavior-model --- derived {data['total']} obligation(s)")
+        return ["test-points derived 0 obligations — the model describes no behavior element"]
+    print(f"--- test-points --- derived {data['total']} obligation(s)")
     return []
 
 
@@ -3437,13 +3437,13 @@ def obligation_coverage_errors(feature: str) -> list[str]:
     so the flow missed, in a row, the exclusive_enum transition edges (after a Specific->All switch no other status
     could be triggered), number_input boundaries (zero coverage on the pending threshold), invariants, and capacity
     """
-    if not behavior_model_path(feature).exists():
-        # No more returning empty silently: the behavior-model node does gate itself, but it is **not on the close checklist**
+    if not test_points_path(feature).exists():
+        # No more returning empty silently: the test-points node does gate itself, but it is **not on the close checklist**
         # (added on 2026-08-20), and a workflow starting at case-design never passes that node.
         # Passing silently = the whole obligation mechanism can be bypassed. Say it out loud here.
-        return [f"missing behavior-model: {behavior_model_path(feature).relative_to(REPO_ROOT)}",
-                "  without a behavior model there is no mechanical source of what to test, so obligation coverage cannot be computed;"
-                " write it and re-run, or go through the behavior-model node first"]
+        return [f"missing test-points: {test_points_path(feature).relative_to(REPO_ROOT)}",
+                "  without a test points file there is no mechanical source of what to test, so obligation coverage cannot be computed;"
+                " write it and re-run, or go through the test-points node first"]
     out_rel = f"tests/qa/reports/{feature}/coverage-obligations.md"
     proc = subprocess.run(
         [sys.executable, "scripts/derive-obligations.py", feature, "--json", "--out", out_rel],
@@ -3460,7 +3460,7 @@ def obligation_coverage_errors(feature: str) -> list[str]:
     print(f"  report: {out_rel}")
     if not unc:
         return []
-    lines = [f"{len(unc)} obligation(s) uncovered (add cases, or waive them explicitly in the behavior-model waivers):"]
+    lines = [f"{len(unc)} obligation(s) uncovered (add cases, or waive them explicitly in the test-points waivers):"]
     for r in unc[:15]:
         lines.append(f"  - [{r['kind']}] {r['id']} — {r['desc']}")
     if len(unc) > 15:
@@ -3688,11 +3688,11 @@ def do_complete(args: argparse.Namespace) -> None:
         save_state(path, state)
         succeed("PASS: node completed", status_lines(state, path))
 
-    if node == "behavior-model":
-        errors = validate_behavior_model(feature)
+    if node == "test-points":
+        errors = validate_test_points(feature)
         if errors:
             fail(f"Feature: {feature}\nNode: {node}", errors,
-                 ["write tests/qa/functional/<feature>/00-behavior-model.yaml, then re-run complete"])
+                 ["write tests/qa/functional/<feature>/00-test-points.yaml, then re-run complete"])
         complete_node_record(state, node, artifacts=artifact_display)
         ensure_node_in_progress(state, NEXT_NODE[node])
         save_state(path, state)
@@ -4266,11 +4266,11 @@ def do_init(args: argparse.Namespace) -> None:
     clauses_tpl = (tpl_dir / "requirement-clauses-template.md").read_text(encoding="utf-8")
     put(func_dir / "00-requirement-clauses.md", clauses_tpl.replace("<feature>", feature))
 
-    put(func_dir / "00-behavior-model.yaml", f"""# Behavior model: declare the requirement's constraints as controls so obligations can be derived mechanically
+    put(func_dir / "00-test-points.yaml", f"""# Test points: declare the requirement's constraints as controls so obligations can be derived mechanically
 # Then run: python3 scripts/derive-obligations.py {feature} --strict
 feature: {feature}
 
-controls: []        # every entry needs id and kind (one of 5, see docs/BEHAVIOR-MODEL.md)
+controls: []        # every entry needs id and kind (one of 5, see docs/TEST-POINTS.md)
 invariants: []      # cross-control constraints, e.g. \"the threshold is inert while the switch is off\"
 waivers: []         # explicit waivers: {{obligation, reason, approved_by, date}}
 """)
@@ -4314,7 +4314,7 @@ expected_changes: []  # behaviors the requirement does want changed, as path pre
         "",
         "next steps:",
         f"  1. Turn {rel_display(prd_path)} into a real requirement, clause ids starting at AC-001",
-        "  2. Fill the controls in 00-behavior-model.yaml and run derive-obligations --strict",
+        "  2. Fill the controls in 00-test-points.yaml and run derive-obligations --strict",
         f"  3. ./scripts/qa.sh doctor --for design     # install what the environment lacks in one pass, not halfway through",
         f"  4. ./scripts/qa.sh enter {feature} gap-analysis",
     ])

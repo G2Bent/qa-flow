@@ -48,7 +48,7 @@ stage; do not open a separate API-only directory:
 ```
 tests/qa/functional/<feature>/
   00-requirement-clauses.md
-  00-behavior-model.yaml
+  00-test-points.yaml
   01-gap-analysis.md
   02-functional-cases.md
   03-case-review-design.md

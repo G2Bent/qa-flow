@@ -1,4 +1,4 @@
-# The behavior model: why it exists and how to write one
+# Test points: why they exist and how to write them
 
 ## The problem it solves
 
@@ -6,11 +6,11 @@ A case set is always a subset of the set that *should* be tested, and that large
 by hand — think of filters and you forget sort; think of sort and you forget "the paging cursor expires after
 re-sorting". Every attempt to add another case type is still missing one shape nobody imagined.
 
-The behavior model takes the opposite route: **do not enumerate cases; declare the controls and the constraints
+Test points take the opposite route: **do not enumerate cases; declare the controls and the constraints
 and let the machine mechanically derive what must be verified.**
 
 ```
-requirement clauses -> 00-behavior-model.yaml (controls + invariants) -> derive-obligations emits obligations
+requirement clauses -> 00-test-points.yaml (controls + invariants) -> derive-obligations emits obligations
         -> every case names its OBL-id in the "user story" column -> coverage is reconciled mechanically
 ```
 
@@ -21,7 +21,7 @@ forget most often.
 ## Where it lives, and the commands
 
 ```bash
-tests/qa/functional/<feature>/00-behavior-model.yaml     # fixed path (the 00- prefix marks a meta file)
+tests/qa/functional/<feature>/00-test-points.yaml     # fixed path (the 00- prefix marks a meta file)
 
 python3 scripts/derive-obligations.py <feature> --init    # emit an annotated skeleton
 python3 scripts/derive-obligations.py <feature>           # see how many were derived and covered
@@ -29,7 +29,7 @@ python3 scripts/derive-obligations.py <feature> --strict  # exit 1 on any uncove
 python3 scripts/derive-obligations.py <feature> --out tests/qa/reports/<feature>/obligations.md
 ```
 
-Template: `assets/behavior-model-template.yaml`; a complete runnable example: `assets/behavior-model.example.yaml`.
+Template: `assets/test-points-template.yaml`; a complete runnable example: `assets/test-points-example.yaml`.
 
 ## Five control kinds — do not force a fit
 
@@ -61,7 +61,7 @@ gaps at all: they bury the real ones in noise.
    ignored.
 2. Every control needs `id` and `kind`; every `invariants` entry needs `id` and `text` (`CON-xxx` ids are the
    convention).
-3. Deriving zero obligations means the model is not acceptable and the node does not pass.
+3. Deriving zero obligations means the file is not acceptable and the node does not pass.
 4. Cases for new requirements **must name an OBL-id explicitly**. The `matches` keyword rule only backstops
    pre-existing requirements and breaks the moment the wording changes (a coverage report marks those `via=keyword`).
 5. A waiver needs `obligation` + `reason` + `approved_by` (plus `date`), and the reason cannot be a refusal such as
