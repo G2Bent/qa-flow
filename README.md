@@ -200,14 +200,19 @@ mechanism (optional).
 
 ## Adapting to your stack
 
-The workflow is stack-agnostic; only these layers are swapped:
+No framework is hardcoded: declare your runners in `qa.runners.yaml` (name, layer `ui|api`,
+`artifact_globs`, `run_cmd`, `rerun_cmd`) and every gate follows that declaration — a Selenium +
+in-house `requests` setup needs no script edits. Without the file, the default (Playwright,
+HTTPRunner, pytest) applies. See [`docs/RUNNERS.md`](docs/RUNNERS.md).
 
-| Location | Default | Replace when |
+| Location | Default runner | Replace when |
 |---|---|---|
-| `tests/e2e/` | Playwright + TS | Using Cypress/Selenium: replace this layer, keep the rest |
-| `tests/integration/` | HTTPRunner (`hrp`) | Using pytest/Postman: swap the runner and its lint |
-| `scripts/lint-*` | Generic rules with configurable thresholds | Adjust thresholds or disable the matching gate |
+| `qa.runners.yaml` | Playwright (ui), HTTPRunner + pytest (api) | Any other stack: declare Selenium / Cypress / your own runner here |
+| `tests/e2e/` | Playwright + TS | Example layer for the default Playwright declaration |
+| `tests/integration/` | HTTPRunner (`hrp`) / pytest | Example layer for the default API declarations |
+| `scripts/lint-*` | Generic rules with configurable thresholds | Playwright-only lints fire only when that check is declared |
 | Report publishing | Not bound to anything | `QA_REPORT_UPLOAD=off` skips that layer entirely |
+| Test-case platform | Not bound to anything (cases stay in the repo) | `scripts/export-cases.py` + `QA_CASE_SYNC_CMD` pushes an export wherever you keep cases |
 
 ## Requirements
 
@@ -216,7 +221,7 @@ The workflow is stack-agnostic; only these layers are swapped:
 | bash, python3.9+ | Always | The state machine and gates are Python; `qa.sh` is a thin shell |
 | **PyYAML** (installed into a venv by `doctor --install`) | `test-points` / `baseline` nodes | System Python on macOS is externally managed; `qa.sh` picks `.venv` automatically |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | First `npx` run downloads; pre-install in offline environments |
-| `hrp` (HTTPRunner) | Only for API automation | Can reach `automation` without it; only `execution` needs it |
+| `hrp` (HTTPRunner) | Only when `httprunner` is a declared runner | `doctor` checks whichever runners `qa.runners.yaml` declares |
 | `k6` | Only when a feature declares load scenarios | One binary; `doctor` checks it once `tests/performance/load` has scripts |
 
 ## Repository layout
@@ -224,6 +229,7 @@ The workflow is stack-agnostic; only these layers are swapped:
 ```
 AGENTS.md / CLAUDE.md       agent integration rules (Codex reads the first, Claude Code the second)
 qa.env.example              single config source (copy to qa.env, gitignored)
+qa.runners.yaml             declared automation runners (frameworks are never assumed)
 .agents/skills/qa-skill/    rule layer: main SKILL + 9 sub-skills + reference contracts
 flows/qa/                   orchestration layer: per-node step prompts, flow scripts, artifact templates
 scripts/                    engine: qa.sh state machine and gates, report generators, lints, banned-terms.txt
@@ -244,6 +250,7 @@ examples/sample-reports/    two committed HTML reports (report + case browser)
 |---|---|
 | [`examples/README.md`](examples/README.md) | **First time here, start from this**: boot the example site, run a cycle against it, see which constraints bite |
 | [`CHANGELOG.md`](CHANGELOG.md) | You want to know which release introduced a gate, or whether the contract changed |
+| `docs/RUNNERS.md` | Using Selenium, Cypress or a home-grown runner: declaring frameworks in `qa.runners.yaml` |
 | `docs/DEMO.md` | Five-minute walkthrough of the static example, with the real cause of seven common errors |
 | `docs/INTEGRATION.md` | Wiring this into an existing project, plus the config checklist |
 | `docs/MANIFEST.md` | Writing `04-execution-manifest.json`: field spec and seven error classes |

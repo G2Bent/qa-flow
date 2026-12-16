@@ -64,6 +64,25 @@ LH_WEB_SERVER_CMD                set when Playwright must start a production bui
 
 Adding report publishing: see `references/html-report.md` §5; `QA_REPORT_UPLOAD` has three levels of strictness.
 
+Declaring your automation frameworks (instead of the default Playwright / HTTPRunner / pytest):
+
+```yaml
+# qa.runners.yaml — see docs/RUNNERS.md
+runners:
+  - name: selenium
+    layer: ui
+    artifact_globs: ["tests/ui/**/test_*.py"]
+    run_cmd: "pytest tests/ui"
+    rerun_cmd: "pytest tests/ui --lf"
+    doctor: generic
+    python_modules: [selenium, pytest]
+```
+
+`QA_RUNNERS_FILE` points at a different file when needed; `qa.sh doctor` then checks only the
+runners you declared. To hand the cases to a test-case platform, `scripts/export-cases.py <feature>`
+writes `tests/qa/reports/<feature>/cases-export.csv` and, when `QA_CASE_SYNC_CMD` is set, runs that
+command with `{csv}` and `{feature}` substituted.
+
 ## How authentication plugs in
 
 `tests/e2e/scripts/global-setup.ts` is a **generic login driver** built entirely out of environment variables; it

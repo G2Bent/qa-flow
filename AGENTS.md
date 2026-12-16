@@ -37,7 +37,7 @@ references you need. Do not work from memory or from a flow copied from somewher
 | 5 | `development` | placeholder node | Only records "in development"; no interface or automation design here |
 | 6 | `execution-design` | execution design + `--manifest` | Map cases onto API / UI automation, stating data and preconditions; `--author` is required here too |
 | 7 | `case-review-execution` | review doc + `--reviewer` + `--decision` | Review whether the mapping drops cases and whether assertions hit the declared fields; the same three checks (different person, evidence, zero-finding rationale) apply |
-| 8 | `automation` | automation code + `--manifest` | Write Playwright / HTTPRunner; assertion strength and evidence payloads must pass the linters |
+| 8 | `automation` | automation code + `--manifest` | Write the files for the runners declared in `qa.runners.yaml` (default: Playwright / HTTPRunner / pytest); assertion strength and evidence payloads must pass the linters |
 | 9 | `execution` | `result.md` + visual HTML | Actually run, record case by case, screenshot failures, and link the published report back into the report |
 | 10 | `report` | final QA report | Summarize the verdict, risks and leftovers, then hand it to `can-close` |
 
@@ -56,6 +56,7 @@ a friendly message:
 | File | Who reads it | What happens if missing |
 | --- | --- | --- |
 | `00-<name>.md` (clause registry) | G1 clause coverage | nothing to count — coverage cannot be computed |
+| `qa.runners.yaml` | every automation gate, G5/G6, `doctor` | an undeclared execution owner or a file matching no declared runner glob blocks |
 | `00-test-points.yaml` | test-points node + obligation reconciliation | zero obligations derived, node does not pass |
 | `00-baseline-probes.yaml` | behavior snapshot taken after case-review-design | missing probe declarations / missing pre-development snapshot |
 

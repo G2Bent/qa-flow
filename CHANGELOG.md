@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### 执行器解耦（qa.runners.yaml）
+
+- 新增 `qa.runners.yaml`：声明项目使用的自动化框架（name / layer / artifact_globs / run_cmd / rerun_cmd /
+  checks / doctor / python_modules），门禁不再写死 Playwright / HTTPRunner / pytest；文件缺省时沿用内置默认三者
+- `scripts/runners.py`：共享注册表，`qa.sh`、`qa-gates.py`、`qa-doctor.py`、`gen-execution-report.py`、
+  `lint-case-design.ts` 均按声明工作；`qa.sh rerun-failed` 的重跑命令来自声明的 `rerun_cmd`
+- 执行归属校验：manifest 的 `execution_type` 必须是已声明的 runner（或 Manual），否则报错并列出可选项；
+  前端/后端范围检查改为按 runner 的 `layer` 与 `artifact_globs` 判断
+- Playwright / HTTPRunner 专属校验（网络断言 R0–R4、断言强度 lint、spec 保真 lint、HR step 覆盖/深度、rt lint）
+  只在声明了对应 `checks` 时触发
+- `qa-doctor.py` 按声明的 runner 检查：Playwright 浏览器、`hrp`、pytest、`python_modules`、`run_cmd` 命令
+- 新增 `docs/RUNNERS.md`，含 Selenium + 自研 requests 框架的完整声明示例
+- 新增 `scripts/export-cases.py`：把功能用例导出为平台无关 CSV，并可用 `QA_CASE_SYNC_CMD` 调用自有命令推送到用例平台（如 TCAP）
+- 自检套件加 5 条断言（R1–R5，共 74 条）：自定义 runner 声明可通过、未声明归属被拦、默认声明下不匹配被拦、
+  重跑命令来自声明、doctor 不再要求未声明的框架
+
 ### 节点更名
 
 - 节点 `behavior-model` 更名为 `test-points`，产物 `00-behavior-model.yaml` 更名为 `00-test-points.yaml`

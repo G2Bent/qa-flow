@@ -142,14 +142,9 @@ Prints the canonical incremental rerun recipe for the fix-until-full-green loop
 should run, so the Round 1 / Round 2 / Round 3 diff loop does not trigger a
 full-profile re-run each time.
 
-Default (incremental, per-round):
-  - Playwright:  cd tests/e2e && npx playwright test --last-failed
-  - HTTPRunner:  hrp pytest <failing-yaml-path> [<failing-yaml-path> ...]
-                 (list YAMLs from the latest execution report's failed row)
-
-With --final (one-shot full re-verification before `complete`):
-  - HTTPRunner:  hrp pytest tests/integration/<domain>/
-  - Playwright:  npx playwright test
+The recipe is read from qa.runners.yaml — one block per declared runner:
+  - incremental: that runner's rerun_cmd (default: Playwright --last-failed, HTTPRunner failing YAMLs, pytest --lf)
+  - --final:     that runner's run_cmd (the one-shot full re-verification before `complete`)
 
 Rules (enforced by Step 05 prompt, not by this script):
   - Round 1/2/3 MUST use the default (incremental) recipe
@@ -257,6 +252,16 @@ def env_preflight(node: str) -> None:
 # keep it as an alias of ROOT so both names resolve to the repo root.
 REPO_ROOT = ROOT
 ARGS = sys.argv[3:]
+
+# Runner declaration (qa.runners.yaml): every gate below reads this instead of naming a framework.
+sys.path.insert(0, str(ROOT / "scripts"))
+try:
+    import runners as runner_registry  # noqa: E402
+    RUNNERS = runner_registry.load_runners(ROOT)
+except ValueError as _exc:  # a broken declaration must fail loudly, never fall back silently
+    print(f"FAIL: runner declaration: {_exc}", file=sys.stderr)
+    sys.exit(2)
+RUNNER_NAMES = runner_registry.names(RUNNERS)
 
 STATE_NODES = [
     "gap-analysis",
@@ -591,8 +596,21 @@ def state_artifact_paths(state: dict[str, Any], node: str) -> list[Path]:
     return [ROOT / value for value in state["nodes"].get(node, {}).get("artifacts", [])]
 
 
-def is_playwright_artifact(path: Path) -> bool:
-    return path.suffix in {".ts", ".tsx", ".js", ".jsx"} and ".spec." in path.name and "tests/e2e" in rel_display(path)
+def artifact_runner_names(path: Path) -> list[str]:
+    """Declared runner(s) whose artifact_globs match this file."""
+    return runner_registry.runners_for_path(RUNNERS, ROOT, path)
+
+
+def is_ui_artifact(path: Path) -> bool:
+    return "ui" in runner_registry.layers_for_path(RUNNERS, ROOT, path)
+
+
+def is_api_artifact(path: Path) -> bool:
+    return "api" in runner_registry.layers_for_path(RUNNERS, ROOT, path)
+
+
+def _is_runner_file(path: Path, name: str) -> bool:
+    return any(n.lower() == name.lower() for n in artifact_runner_names(path))
 
 
 _FM_BASELINE_CACHE: dict[str, set[str]] = {}
@@ -619,22 +637,6 @@ def _field_matrix_baseline(manifest_path: Path | None) -> set[str]:
         out = set()
     _FM_BASELINE_CACHE[dom] = out
     return out
-
-
-def is_httprunner_artifact(path: Path) -> bool:
-    """Interface-layer automation artifacts.
-
-    Validating a bulk-import requirement showed its interface automation was a Python integration
-    runner (external services, polling an import, custom fields) that HTTPRunner YAML cannot express.
-    Yet the ownership vocabulary held only Playwright/HTTPRunner/Manual — tagging it HTTPRunner made
-    the gate complain "no YAML", tagging it Manual was a lie (it really is automated). A vocabulary
-    that forces people to lie is a gate problem: .py files under tests/integration now count too,
-    and the Pytest owner is accepted.
-    """
-    rel = rel_display(path)
-    if "tests/integration" not in rel:
-        return False
-    return path.suffix in {".yaml", ".yml", ".py"}
 
 
 def load_structured_data(path: Path) -> dict[str, Any]:
@@ -709,6 +711,11 @@ def validate_manifest(
         execution_type = normalize_text(case.get("execution_type"))
         if not execution_type or execution_type.upper() == "TBD":
             errors.append(f"functional case {case_id} is missing execution_type")
+        elif not runner_registry.is_manual(execution_type) and not runner_registry.match_execution_type(RUNNERS, execution_type):
+            errors.append(
+                f"functional case {case_id} execution_type '{execution_type}' does not match any declared runner "
+                f"(declared: {', '.join(RUNNER_NAMES)}) — declare your framework in qa.runners.yaml, or mark the case Manual"
+            )
 
     api_cases = manifest.get("api_cases")
     if not isinstance(api_cases, list):
@@ -721,7 +728,7 @@ def validate_manifest(
         field_matrix = []
 
     covered_by_case: dict[str, int] = {}
-    file_types_found = {"playwright": False, "httprunner": False}
+    found_runners: set[str] = set()
     for row in field_matrix:
         if not isinstance(row, dict):
             errors.append("field_matrix entries must be objects")
@@ -787,10 +794,7 @@ def validate_manifest(
                                 f"{rel_display(mapped_path)}, but that file contains no such field path — "
                                 f"the assertion may verify something else (e.g. \"the value appears anywhere\" "
                                 f"rather than \"in this field\"). Point the assertion at {field_path}, or mark the row manual/blocked and explain")
-                if is_playwright_artifact(mapped_path):
-                    file_types_found["playwright"] = True
-                if is_httprunner_artifact(mapped_path):
-                    file_types_found["httprunner"] = True
+                found_runners.update(artifact_runner_names(mapped_path))
         if status == "blocked" and not normalize_text(row.get("blocked_reason")):
             errors.append(f"field_matrix row {field_path} is blocked without blocked_reason")
 
@@ -818,16 +822,10 @@ def validate_manifest(
             mapped_path = mapped_path.resolve(strict=False)
             if require_automation_files and not mapped_path.exists():
                 errors.append(f"automation_files points to missing file {rel_display(mapped_path)}")
-            if is_playwright_artifact(mapped_path):
-                file_types_found["playwright"] = True
-            if is_httprunner_artifact(mapped_path):
-                file_types_found["httprunner"] = True
+            found_runners.update(artifact_runner_names(mapped_path))
 
     for artifact in additional_artifacts or []:
-        if is_playwright_artifact(artifact):
-            file_types_found["playwright"] = True
-        if is_httprunner_artifact(artifact):
-            file_types_found["httprunner"] = True
+        found_runners.update(artifact_runner_names(artifact))
 
     scope = manifest.get("scope")
     frontend_required = False
@@ -835,26 +833,37 @@ def validate_manifest(
     if isinstance(scope, dict):
         frontend_required = normalize_bool(scope.get("frontend"))
         backend_required = normalize_bool(scope.get("backend"))
-    if frontend_required and require_automation_files and not file_types_found["playwright"]:
-        errors.append("manifest requires a Playwright file for frontend scope")
-    if backend_required and require_automation_files and not file_types_found["httprunner"]:
-        errors.append("manifest requires an HTTPRunner file for backend scope")
-
-    # ---- Gate: HTTPRunner teststep coverage + assertion depth ----
-    if require_automation_files:
-        errors.extend(
-            _validate_httprunner_coverage_and_depth(
-                manifest_path, manifest, functional_cases, additional_artifacts,
-            )
+    ui_declared = set(runner_registry.names_with_layer(RUNNERS, "ui"))
+    api_declared = set(runner_registry.names_with_layer(RUNNERS, "api"))
+    if frontend_required and require_automation_files and not (found_runners & ui_declared):
+        errors.append(
+            "manifest requires an automation file for the UI scope — no file matched a declared UI runner "
+            f"({', '.join(sorted(ui_declared)) or 'none declared'}; check artifact_globs in qa.runners.yaml)"
+        )
+    if backend_required and require_automation_files and not (found_runners & api_declared):
+        errors.append(
+            "manifest requires an automation file for the API scope — no file matched a declared API runner "
+            f"({', '.join(sorted(api_declared)) or 'none declared'}; check artifact_globs in qa.runners.yaml)"
         )
 
-    # ---- Gate: Playwright data-interaction cases must have network assertions ----
     if require_automation_files:
-        errors.extend(
-            _validate_playwright_network_assertions(
-                manifest_path, manifest, functional_cases, additional_artifacts,
+        # Runner-specific gates fire only when the runner that owns them is declared.
+        if runner_registry.has_check(RUNNERS, "httprunner-coverage-depth"):
+            errors.extend(
+                _validate_httprunner_coverage_and_depth(
+                    manifest_path, manifest, functional_cases, additional_artifacts,
+                )
             )
-        )
+        if runner_registry.has_check(RUNNERS, "python-case-reference"):
+            errors.extend(
+                _validate_python_case_reference(manifest, functional_cases, additional_artifacts)
+            )
+        if runner_registry.has_check(RUNNERS, "playwright-network-assertions"):
+            errors.extend(
+                _validate_playwright_network_assertions(
+                    manifest_path, manifest, functional_cases, additional_artifacts,
+                )
+            )
 
     return errors
 
@@ -870,41 +879,14 @@ def _validate_httprunner_coverage_and_depth(
 
     # Collect HTTPRunner-attributed case IDs from manifest
     httprunner_case_ids: set[str] = set()
-    pytest_case_ids: set[str] = set()
     for case in functional_cases:
-        execution_type = normalize_text(case.get("execution_type", "")).lower()
+        execution_type = normalize_text(case.get("execution_type", ""))
         case_id = normalize_text(case.get("case_id", ""))
         if not case_id:
             continue
-        if "pytest" in execution_type:
-            pytest_case_ids.add(case_id)
-        elif "httprunner" in execution_type:
+        hits = [n.lower() for n in runner_registry.match_execution_type(RUNNERS, execution_type)]
+        if "httprunner" in hits:
             httprunner_case_ids.add(case_id)
-
-    # pytest-owned cases are checked as .py, not through YAML teststeps.
-    # Case ids contain hyphens that Python function names cannot hold, so requiring a pytest
-    # teststep name to contain the case_id is impossible — the id appearing in the file is enough.
-    if pytest_case_ids:
-        py_files = [p for p in (additional_artifacts or []) if p.suffix == ".py" and p.exists()]
-        fm = manifest.get("field_matrix")
-        for row in (fm if isinstance(fm, list) else []):
-            if isinstance(row, dict):
-                f = normalize_text(row.get("file"))
-                if f and f.endswith(".py"):
-                    cand = (ROOT / f).resolve(strict=False)
-                    if cand.exists():
-                        py_files.append(cand)
-        py_text = ""
-        for p_ in dict.fromkeys(py_files):
-            try:
-                py_text += p_.read_text(encoding="utf-8")
-            except OSError:
-                continue
-        unmatched_py = sorted(c for c in pytest_case_ids if c not in py_text)
-        if unmatched_py:
-            errors.append(
-                f"[PYTEST-COVERAGE] {len(unmatched_py)} Pytest-attributed cases are not "
-                f"referenced in any .py automation file (first 5: {', '.join(unmatched_py[:5])})")
 
     if not httprunner_case_ids:
         return errors
@@ -920,7 +902,7 @@ def _validate_httprunner_coverage_and_depth(
             if file_value:
                 p = Path(file_value) if Path(file_value).is_absolute() else ROOT / file_value
                 p = p.resolve(strict=False)
-                if is_httprunner_artifact(p) and p.exists():
+                if _is_runner_file(p, "httprunner") and p.exists():
                     yaml_paths.add(p)
     automation_files = manifest.get("automation_files")
     if isinstance(automation_files, list):
@@ -931,19 +913,18 @@ def _validate_httprunner_coverage_and_depth(
             if file_value:
                 p = Path(file_value) if Path(file_value).is_absolute() else ROOT / file_value
                 p = p.resolve(strict=False)
-                if is_httprunner_artifact(p) and p.exists():
+                if _is_runner_file(p, "httprunner") and p.exists():
                     yaml_paths.add(p)
     for artifact in additional_artifacts or []:
         a = artifact.resolve(strict=False)
-        if is_httprunner_artifact(a) and a.exists():
+        if _is_runner_file(a, "httprunner") and a.exists():
             yaml_paths.add(a)
 
     if not yaml_paths:
         if httprunner_case_ids:
             errors.append(
                 f"{len(httprunner_case_ids)} functional cases are attributed to "
-                "HTTPRunner/Pytest but no interface-automation artifact "
-                "(tests/integration/**.yaml|.yml|.py) was found"
+                "HTTPRunner but no artifact matched its artifact_globs in qa.runners.yaml"
             )
         return errors
 
@@ -1040,6 +1021,69 @@ def _validate_httprunner_coverage_and_depth(
     return errors
 
 
+def _validate_python_case_reference(
+    manifest: dict[str, Any],
+    functional_cases: list[dict[str, Any]],
+    additional_artifacts: list[Path] | None,
+) -> list[str]:
+    """Cases owned by a python-file runner must have their case id in one of that runner's files.
+
+    Case ids contain hyphens that Python function names cannot hold, so requiring a test name to
+    contain the case_id is impossible — the id appearing in one of the runner's files is enough.
+    """
+    errors: list[str] = []
+    waived_ids: set[str] = set()
+    for w in (manifest.get("automation_waivers") or []):
+        if not isinstance(w, dict):
+            continue
+        cid = normalize_text(w.get("case_id") or w.get("case") or w.get("id"))
+        if cid and normalize_text(w.get("reason")) and normalize_text(w.get("approved_by")):
+            waived_ids.add(cid)
+
+    for r in [r for r in RUNNERS if "python-case-reference" in r["checks"]]:
+        rname = r["name"].lower()
+        owned: set[str] = set()
+        for case in functional_cases:
+            execution_type = normalize_text(case.get("execution_type", ""))
+            case_id = normalize_text(case.get("case_id", ""))
+            if not case_id:
+                continue
+            hits = [n.lower() for n in runner_registry.match_execution_type(RUNNERS, execution_type)]
+            if rname in hits:
+                owned.add(case_id)
+        if not owned:
+            continue
+
+        files: list[Path] = []
+        for p in (additional_artifacts or []):
+            if p.exists() and _is_runner_file(p, r["name"]):
+                files.append(p)
+        for section, key in (("field_matrix", "file"), ("automation_files", "file")):
+            rows = manifest.get(section)
+            for row in (rows if isinstance(rows, list) else []):
+                if not isinstance(row, dict):
+                    continue
+                f = normalize_text(row.get(key) or row.get("file_path"))
+                if not f:
+                    continue
+                cand = (Path(f) if Path(f).is_absolute() else ROOT / f).resolve(strict=False)
+                if cand.exists() and _is_runner_file(cand, r["name"]):
+                    files.append(cand)
+        blob = ""
+        for p_ in dict.fromkeys(files):
+            try:
+                blob += p_.read_text(encoding="utf-8")
+            except OSError:
+                continue
+        unmatched = sorted(c for c in owned if c not in blob and c not in waived_ids)
+        if unmatched:
+            errors.append(
+                f"[{r['name'].upper()}-COVERAGE] {len(unmatched)} {r['name']}-attributed cases are not "
+                f"referenced in any {r['name']} automation file (first 5: {', '.join(unmatched[:5])})"
+            )
+    return errors
+
+
 def _validate_playwright_network_assertions(
     manifest_path: Path,
     manifest: dict[str, Any],
@@ -1073,8 +1117,8 @@ def _validate_playwright_network_assertions(
     # Collect P0 data-interaction cases that have Playwright attribution
     p0_data_interaction_specs: dict[str, list[str]] = {}  # spec_file -> [case_ids]
     for case in functional_cases:
-        execution_type = normalize_text(case.get("execution_type", "")).lower()
-        if "playwright" not in execution_type:
+        execution_type = normalize_text(case.get("execution_type", ""))
+        if "playwright" not in [n.lower() for n in runner_registry.match_execution_type(RUNNERS, execution_type)]:
             continue
         priority = normalize_text(case.get("priority", "")).upper()
         if priority != "P0":
@@ -1093,7 +1137,7 @@ def _validate_playwright_network_assertions(
     spec_paths: dict[str, Path] = {}
     for artifact in additional_artifacts or []:
         a = artifact.resolve(strict=False)
-        if is_playwright_artifact(a) and a.exists():
+        if _is_runner_file(a, "playwright") and a.exists():
             spec_paths[a.name] = a
     # Also check standard locations
     for spec_name in p0_data_interaction_specs:
@@ -2201,6 +2245,9 @@ def assertion_strength_errors() -> list[str]:
 
     Informational summary is emitted to stderr by emit_assertion_strength_summary().
     """
+    if not runner_registry.has_check(RUNNERS, "playwright-spec-lints"):
+        sys.stderr.write("[assertion-strength] skipped: no runner declares the playwright-spec-lints check\n")
+        return []
     payload, error_reason = _run_assertion_lint()
     if payload is None:
         mode = _read_assertion_strength_mode()
@@ -2943,8 +2990,9 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
     # monitoring is not opt-in.
     # Feature scope: measured on 2026-08-19, can-close <new feature> was blocked by demo-a's
     # legacy violations (including placeholder files calling themselves planned) — debt unrelated to this requirement must not block someone else's close.
-    for err in httprunner_rt_lint_errors(state.get("feature")):
-        errors.append(f"[CLOSE-GATE-10] {err}")
+    if runner_registry.has_check(RUNNERS, "httprunner-rt"):
+        for err in httprunner_rt_lint_errors(state.get("feature")):
+            errors.append(f"[CLOSE-GATE-10] {err}")
 
     # [CLOSE-GATE-11] Lighthouse perf coverage in execution report
     # See .agents/skills/qa-skill/references/core/performance-monitoring.md §3/§4.
@@ -3600,6 +3648,8 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
     don't pollute the review signal. Any failure (missing tsx/node, timeout) is
     swallowed so the gate is never broken.
     """
+    if not runner_registry.has_check(RUNNERS, "playwright-spec-lints"):
+        return
     changed = _changed_spec_yaml_files()
     if not changed:
         print("--- spec/yaml fidelity lint (warn-only · S1/S2/S3·Y1/S4) ---")
@@ -4465,30 +4515,11 @@ PY
   echo
 
   if [[ "$final_mode" -eq 1 ]]; then
-    echo "## FINAL verification (run exactly once before \`qa.sh complete execution\`)"
-    echo
-    echo "# 1) HTTPRunner — full domain"
-    if [[ -n "$domain_hint" && -d "$ROOT_DIR/tests/integration/$domain_hint" ]]; then
-      echo "hrp pytest tests/integration/${domain_hint}/"
-    else
-      echo "hrp pytest tests/integration/<domain>/"
-    fi
-    echo
-    echo "# 2) Playwright — full suite"
-    echo "cd tests/e2e && npx playwright test"
-    echo
-    echo "# After both pass, record the result and run:"
+    "$PYTHON_BIN" "$ROOT_DIR/scripts/runners.py" run-cmds --final || true
+    echo "# After every runner passes, record the result and run:"
     echo "#   scripts/qa.sh complete ${feature} execution --artifact <path> --manifest <path> --profile full"
   else
-    echo "## INCREMENTAL rerun (use for every Round 1/2/3 diff verification)"
-    echo
-    echo "# Playwright — rerun only the tests that failed last time"
-    echo "cd tests/e2e && npx playwright test --last-failed"
-    echo
-    echo "# HTTPRunner — rerun only the failing YAML(s)"
-    echo "# Read the latest execution report's failed row for exact paths, then:"
-    echo "hrp pytest <failing-yaml-path> [<failing-yaml-path> ...]"
-    echo
+    "$PYTHON_BIN" "$ROOT_DIR/scripts/runners.py" run-cmds || true
     echo "# When all rounds are done and you are ready for final validation:"
     echo "scripts/qa.sh rerun-failed ${feature} --final"
   fi

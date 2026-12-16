@@ -24,6 +24,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import runners as _runners
+    RUNNERS = _runners.load_runners(ROOT)
+    RUNNER_CONFIG = _runners.config_path(ROOT)
+except ValueError as _exc:
+    print(f"[doctor] runner declaration invalid: {_exc}", file=sys.stderr)
+    sys.exit(2)
+
 PY = sys.executable
 VENV = ROOT / ".venv"
 VENV_PY = VENV / "bin" / "python"
@@ -193,27 +202,30 @@ def check_items() -> list[dict]:
         "node_modules/.bin/tsx present" if tsx_path.exists() else "not installed (npm ci installs it)",
         "npm ci    # versions are locked in package.json", manual=False)
 
+    pytest_declared = _runners.has_runner(RUNNERS, "pytest") or repo_uses_py_api()
     pytest_ok = py_has("pytest") or (VENV_PY.exists() and py_has("pytest", str(VENV_PY)))
     add("pytest", "pytest",
-        "automation" if repo_uses_py_api() else "optional", pytest_ok,
+        "automation" if pytest_declared else "optional", pytest_ok,
         "installed" if pytest_ok else "not installed",
         ".venv/bin/pip install -U pytest", manual=False)
 
-    # -- needed for a real execution run --
-    pw_dirs = [ROOT / "node_modules", ROOT / "tests" / "e2e" / "node_modules"]
-    pw_pkg = any((d / "@playwright" / "test").exists() or (d / "playwright").exists() for d in pw_dirs)
-    pw_fix = "cd tests/e2e && npm ci" if (ROOT / "tests" / "e2e" / "package.json").exists() else "npm install"
-    add("playwright-pkg", "Playwright package",
-        "execution" if repo_uses_ui() else "optional", pw_pkg,
-        "installed (tests/e2e or root node_modules)" if pw_pkg else "not installed",
-        pw_fix, manual=False)
+    # -- runner-declared checks (qa.runners.yaml; no framework is assumed) --
+    pw_declared = any(r["doctor"] == "playwright" for r in RUNNERS)
+    if pw_declared:
+        pw_dirs = [ROOT / "node_modules", ROOT / "tests" / "e2e" / "node_modules"]
+        pw_pkg = any((d / "@playwright" / "test").exists() or (d / "playwright").exists() for d in pw_dirs)
+        pw_fix = "cd tests/e2e && npm ci" if (ROOT / "tests" / "e2e" / "package.json").exists() else "npm install"
+        add("playwright-pkg", "Playwright package",
+            "execution" if repo_uses_ui() else "optional", pw_pkg,
+            "installed (tests/e2e or root node_modules)" if pw_pkg else "not installed",
+            pw_fix, manual=False)
 
     # One item per engine the project declares: "chromium is installed" is not the same
     # answer as "the matrix you configured can actually run".
     wanted = declared_browsers()
     unknown = [b for b in wanted if b not in CONFIG_BROWSER_NAMES]
-    installed = playwright_browsers()
-    for engine in wanted:
+    installed = playwright_browsers() if pw_declared else []
+    for engine in (wanted if pw_declared else []):
         if engine in unknown:
             add(f"playwright-browser-{engine}", f"Browser '{engine}'",
                 "execution" if repo_uses_ui() else "optional", False,
@@ -234,7 +246,7 @@ def check_items() -> list[dict]:
             fix, manual=manual)
 
     locales = declared_locales()
-    if locales:
+    if locales and pw_declared:
         add("playwright-locales", "Locale matrix",
             "execution" if repo_uses_ui() else "optional", True,
             f"declared: {', '.join(locales)} (each run gets E2E_LOCALE=<locale>)",
@@ -253,11 +265,32 @@ def check_items() -> list[dict]:
         "created" if qaenv.exists() else "not created (target site, accounts and API base URLs are read from it)",
         "cp qa.env.example qa.env    # then fill in the target environment", manual=True)
 
-    add("hrp", "HTTPRunner（hrp）",
-        "optional",
-        shutil.which("hrp") is not None,
-        shutil.which("hrp") or ("not installed (API cases can be written in pytest instead)" if repo_uses_yaml_api() else "not installed (safe to ignore)"),
-        "go install github.com/httprunner/hrp@latest    # or brew install hrp", manual=True)
+    hrp_declared = any(r["doctor"] == "httprunner" for r in RUNNERS)
+    if hrp_declared:
+        add("hrp", "HTTPRunner（hrp）",
+            "automation",
+            shutil.which("hrp") is not None,
+            shutil.which("hrp") or "not installed (declared as a runner in qa.runners.yaml)",
+            "go install github.com/httprunner/hrp@latest    # or brew install hrp", manual=True)
+
+    # Every other declared runner: check its Python packages and (for generic runners) its command.
+    py_target = str(VENV_PY) if VENV_PY.exists() else PY
+    for r in RUNNERS:
+        for mod in r["python_modules"]:
+            mod_ok = py_has(mod) or (VENV_PY.exists() and py_has(mod, str(VENV_PY)))
+            add(f"runner-py-{mod}", f"{r['name']} dependency: {mod}",
+                "automation", mod_ok,
+                "installed" if mod_ok else "not installed",
+                f"{py_target} -m pip install -U {mod}", manual=False)
+        if r["doctor"] == "generic" and r["run_cmd"]:
+            first = r["run_cmd"].split("&&")[-1].strip().split()[0]
+            if first and first not in {"python", "python3", "cd"}:
+                found = shutil.which(first) is not None
+                add(f"runner-cmd-{r['name']}", f"{r['name']} command: {first}",
+                    "automation", found,
+                    "found on PATH" if found else f"'{first}' not found on PATH",
+                    f"install {first}, or change run_cmd for runner '{r['name']}' in qa.runners.yaml",
+                    manual=True)
 
     return items
 
@@ -290,6 +323,13 @@ def install_one(item: dict) -> bool:
                 return False
         print(f"  → {VENV_PY} -m pip install -U pyyaml")
         rc, out = sh([str(VENV_PY), "-m", "pip", "install", "-U", "pyyaml"], timeout=300)
+        print("   " + (out.splitlines() or [""])[-1])
+        return rc == 0
+    if cid.startswith("runner-py-"):
+        mod = cid[len("runner-py-"):]
+        target = str(VENV_PY) if VENV_PY.exists() else PY
+        print(f"  → {target} -m pip install -U {mod}")
+        rc, out = sh([target, "-m", "pip", "install", "-U", mod], timeout=600)
         print("   " + (out.splitlines() or [""])[-1])
         return rc == 0
     if cid == "pytest":
@@ -374,9 +414,11 @@ def main() -> int:
 
     items = check_items()
     blocking = [it for it in items if not it["ok"] and scope_of(it, args.target) == "required"]
-    if args.target in {"all", "execution"} and repo_uses_api():
+    if args.target in {"all", "execution"} and _runners.names_with_layer(RUNNERS, "api"):
         by_id = {it["id"]: it for it in items}
-        if not by_id["pytest"]["ok"] and not by_id["hrp"]["ok"]:
+        api_ready = any(it["ok"] for it in items
+                        if it["id"] in {"pytest", "hrp"} or it["id"].startswith("runner-"))
+        if not api_ready:
             items.append({
                 "id": "api-runner", "name": "API runner (pytest or hrp)",
                 "needed": "execution", "ok": False,

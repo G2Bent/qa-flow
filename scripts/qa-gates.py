@@ -38,9 +38,30 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FUNC_DIR = os.path.join(REPO_ROOT, "tests", "qa", "functional")
+
+# Runner declaration: which frameworks this project uses (qa.runners.yaml). No framework is assumed.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runners as _runners  # noqa: E402
+
+_RUNNERS = _runners.load_runners(Path(REPO_ROOT))
+
+
+def needs_automation(owner: str) -> bool:
+    """True when the execution owner names a declared runner (Manual / blank does not count)."""
+    return _runners.needs_automation(_RUNNERS, owner)
+
+
+def is_interface_owner(owner: str) -> bool:
+    """True when the owner names a runner declared with layer: api."""
+    for name in _runners.match_execution_type(_RUNNERS, owner):
+        meta = _runners.find_by_name(_RUNNERS, name)
+        if meta and meta.get("layer") == "api":
+            return True
+    return False
 
 # Clause ids: each requirement numbers differently (AC-n, FLOW-x/§x.y, US-n ...).
 # The negative lookbehind (?<![A-Za-z0-9-]) is required: otherwise the `AC-002` inside a case id
@@ -586,8 +607,8 @@ def g4(domain: str, reports: list[str] | None = None) -> dict:  # noqa: C901
 # G6 interface evidence
 # ---------------------------------------------------------------------------
 
-# The interface-layer owners: these cases conclude from an API or protocol read-back, not from visible UI
-INTERFACE_ATTR = re.compile(r"HTTPRunner|Pytest", re.I)
+# The interface-layer owners come from qa.runners.yaml (layer: api): those cases conclude from an
+# API or protocol read-back, not from visible UI.
 
 
 def g6(domain: str, reports: list[str] | None = None) -> dict:
@@ -604,7 +625,7 @@ def g6(domain: str, reports: list[str] | None = None) -> dict:
     The backlog lives in interface-evidence-baseline.json; only new ones block.
     """
     md_types = execution_types_from_cases(domain)
-    iface = {c for c, v in md_types.items() if INTERFACE_ATTR.search(v)}
+    iface = {c for c, v in md_types.items() if is_interface_owner(v)}
     judged = set(g3(domain, reports).get("judged_ids") or [])
     if not judged:
         # when g3 returned no ids, fall back to cases whose verdict word appears in the report
@@ -667,7 +688,6 @@ def g6(domain: str, reports: list[str] | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 AUTOMATION_SUFFIXES = (".spec.ts", ".ts", ".yml", ".yaml", ".py", ".go", ".mjs")
-NEEDS_AUTOMATION = re.compile(r"Playwright|HTTPRunner|Pytest", re.I)
 
 MIN_STUB_UNITS = 5       # minimum units for a homogeneous stub (shared by per-file and cross-file checks)
 
@@ -728,7 +748,7 @@ def execution_types_from_cases(domain: str) -> dict[str, str]:
 def needs_automation_from_cases(domain: str) -> dict[str, str]:
     """Cases needing automation -> owner type. Shared by G5 and the negative control."""
     return {c: v for c, v in execution_types_from_cases(domain).items()
-            if NEEDS_AUTOMATION.search(v)}
+            if needs_automation(v)}
 
 
 def homogeneous_stub_cases(path: str) -> tuple[set[str], int, int]:
@@ -865,7 +885,7 @@ def g5(domain: str) -> dict:
         data, rel_mf = {}, None
 
     md_types = execution_types_from_cases(domain)
-    needs: set[str] = {c for c, v in md_types.items() if NEEDS_AUTOMATION.search(v)}
+    needs: set[str] = {c for c, v in md_types.items() if needs_automation(v)}
 
     # The manifest's execution_type and the case markdown's owner column must agree — when two sources of
     # truth disagree, nobody can say what the owner was.

@@ -1,0 +1,69 @@
+# Runner declaration — which automation frameworks this project uses.
+#
+# The QA flow ships with no assumed framework: every gate that used to name Playwright or
+# HTTPRunner reads this file instead. Declare only what your team really runs; the entries
+# replace the built-in defaults (playwright / httprunner / pytest), nothing is added silently.
+#
+# Fields (see scripts/runners.py for the full reference):
+#   name            value written in the case table's execution owner column and in
+#                   manifest functional_cases[].execution_type (case-insensitive, substring ok)
+#   layer           ui | api | other
+#   artifact_globs  repo-relative globs that identify this runner's automation files
+#   run_cmd         full run
+#   rerun_cmd       incremental rerun after a fix (printed by `qa.sh rerun-failed`)
+#   checks          built-in gates that only make sense for this runner:
+#                     playwright-network-assertions  P0 data-interaction specs must assert the network
+#                     playwright-spec-lints         TypeScript assertion-strength / fidelity lints
+#                     httprunner-coverage-depth     YAML teststep coverage + body.* assertion depth
+#                     httprunner-rt                 ${rt($response)} per step
+#                     python-case-reference         case id referenced in the runner's Python files
+#   doctor          environment profile: playwright | httprunner | pytest | generic
+#   python_modules  Python packages the runner imports (doctor checks them)
+#
+# Example — a company running Selenium + a home-grown requests wrapper:
+#
+#   runners:
+#     - name: selenium
+#       layer: ui
+#       artifact_globs: ["tests/ui/**/test_*.py"]
+#       run_cmd: "pytest tests/ui"
+#       rerun_cmd: "pytest tests/ui --lf"
+#       doctor: generic
+#       python_modules: [selenium, pytest]
+#     - name: requests-framework
+#       layer: api
+#       artifact_globs: ["tests/api/**/*.py"]
+#       run_cmd: "python -m qa_runner tests/api"
+#       rerun_cmd: "python -m qa_runner tests/api --failed"
+#       doctor: generic
+#       python_modules: [requests]
+
+runners:
+  - name: playwright
+    layer: ui
+    artifact_globs:
+      - tests/e2e/**/*.spec.ts
+      - tests/e2e/**/*.spec.js
+    run_cmd: "cd tests/e2e && npx playwright test"
+    rerun_cmd: "cd tests/e2e && npx playwright test --last-failed"
+    checks: [playwright-network-assertions, playwright-spec-lints]
+    doctor: playwright
+
+  - name: httprunner
+    layer: api
+    artifact_globs:
+      - tests/integration/**/*.yaml
+      - tests/integration/**/*.yml
+    run_cmd: "hrp pytest tests/integration"
+    rerun_cmd: "hrp pytest <failing-yaml-path> [...]"
+    checks: [httprunner-coverage-depth, httprunner-rt]
+    doctor: httprunner
+
+  - name: pytest
+    layer: api
+    artifact_globs:
+      - tests/integration/**/*.py
+    run_cmd: "python3 -m pytest tests/integration -q"
+    rerun_cmd: "python3 -m pytest --lf tests/integration -q"
+    checks: [python-case-reference]
+    doctor: pytest

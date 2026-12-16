@@ -579,9 +579,9 @@ LH_OPT_OUT: synthetic selftest feature, no real page to register
 # ---------------------------------------------------------------------------
 
 def cleanup() -> None:
-    for rel in [FUNC, REPORTS, API, SPECS, INTEG]:
+    for rel in [FUNC, REPORTS, API, SPECS, INTEG, "tests/ui/flowselftest", "tests/api/flowselftest"]:
         shutil.rmtree(os.path.join(ROOT, rel), ignore_errors=True)
-    for rel in [WF, PRD_PATH, f"{GAP}/01-gap-analysis.md"]:
+    for rel in [WF, PRD_PATH, f"{GAP}/01-gap-analysis.md", "qa.runners.selftest.yaml"]:
         try:
             os.remove(os.path.join(ROOT, rel))
         except OSError:
@@ -1185,6 +1185,81 @@ def main() -> int:
             json.dump(base_manifest, fh, ensure_ascii=False, indent=2)
         rc, out = qa("can-close", F)
         expect_pass("G14 stays off when no performance run is declared", out, rc)
+
+        # ---- [12] runner declaration: the flow assumes no framework ----
+        print("\n[12] runner declaration (qa.runners.yaml)")
+        write("qa.runners.selftest.yaml", """runners:
+  - name: selenium
+    layer: ui
+    artifact_globs: ["tests/ui/**/*.py"]
+    run_cmd: "pytest tests/ui"
+    rerun_cmd: "pytest tests/ui --lf"
+    doctor: generic
+    python_modules: [selenium]
+  - name: corp-api-runner
+    layer: api
+    artifact_globs: ["tests/api/**/*.py"]
+    run_cmd: "python3 -m corp_runner tests/api"
+    rerun_cmd: "python3 -m corp_runner --failed"
+    doctor: generic
+""")
+        write("tests/ui/flowselftest/test_login.py",
+              "def test_login():\n    # TC-FS-001 TC-FS-002\n    assert True\n")
+        write("tests/api/flowselftest/test_order.py",
+              "def test_order():\n    # TC-FS-005 data.token\n    assert True\n")
+        custom_manifest = {
+            "feature": F, "default_profile": "full",
+            "profiles": {"full": {"desc": "full"}},
+            "scope": {"frontend": True, "backend": True},
+            "functional_cases": [
+                {"case_id": "TC-FS-001", "title": "login works", "priority": "P0", "execution_type": "selenium"},
+                {"case_id": "TC-FS-002", "title": "login rejects", "priority": "P1", "execution_type": "selenium"},
+                {"case_id": "TC-FS-005", "title": "order read", "priority": "P0", "execution_type": "corp-api-runner"},
+                {"case_id": "TC-FS-006", "title": "manual step", "priority": "P2", "execution_type": "Manual"},
+            ],
+            "api_cases": [],
+            "field_matrix": [
+                {"field_path": "data.token", "endpoint": "POST /login", "data_type": "str", "priority": "P0",
+                 "status": "covered", "covered_by_api_case": "TC-FS-005",
+                 "file": "tests/api/flowselftest/test_order.py", "locator": "/data/token"},
+            ],
+            "automation_files": [
+                {"file": "tests/ui/flowselftest/test_login.py", "type": "selenium", "cases": ["TC-FS-001", "TC-FS-002"]},
+                {"file": "tests/api/flowselftest/test_order.py", "type": "corp-api-runner", "cases": ["TC-FS-005"]},
+            ],
+        }
+        cm_path = f"{API}/04-execution-manifest.custom.json"
+        write(cm_path, json.dumps(custom_manifest, ensure_ascii=False, indent=2))
+        rc, out = sh(["env", "QA_RUNNERS_FILE=qa.runners.selftest.yaml",
+                      "bash", "scripts/qa.sh", "lint-manifest", cm_path])
+        expect_pass("R1 a Selenium + in-house API runner declaration validates (no framework-specific gate fires)", out, rc)
+
+        undeclared = json.loads(json.dumps(custom_manifest))
+        undeclared["functional_cases"][0]["execution_type"] = "cypress"
+        write(cm_path, json.dumps(undeclared, ensure_ascii=False, indent=2))
+        rc, out = sh(["env", "QA_RUNNERS_FILE=qa.runners.selftest.yaml",
+                      "bash", "scripts/qa.sh", "lint-manifest", cm_path])
+        expect_block("R2 an execution owner that is not declared must block with the declared list",
+                     out, rc, "does not match any declared runner")
+
+        write(cm_path, json.dumps(custom_manifest, ensure_ascii=False, indent=2))
+        rc, out = qa("lint-manifest", cm_path)
+        expect_block("R3 under the default declaration those files match no runner and the UI/API scope check blocks",
+                     out, rc, "declared UI runner")
+
+        rc, out = sh(["env", "QA_RUNNERS_FILE=qa.runners.selftest.yaml",
+                      sys.executable, "scripts/runners.py", "run-cmds"])
+        check("R4 the rerun recipe comes from the declared runners",
+              rc == 0 and "pytest tests/ui --lf" in out and "npx playwright test" not in out, out)
+
+        rc, out = sh(["env", "QA_RUNNERS_FILE=qa.runners.selftest.yaml",
+                      sys.executable, "scripts/qa-doctor.py", "--for", "automation", "--json"])
+        try:
+            ids = [it["id"] for it in json.loads(out).get("items", [])]
+        except Exception:
+            ids = []
+        check("R5 doctor checks the declared runner's python modules and no longer demands Playwright",
+              "runner-py-selenium" in ids and "playwright-pkg" not in ids, out)
 
     finally:
         if not args.keep:

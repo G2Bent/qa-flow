@@ -54,9 +54,6 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 BASELINE = os.path.join(REPO_ROOT, ".agents", "skills", "qa-skill", "references",
                         "core", "negative-control-baseline.json")
 
-NEEDS_AUTOMATION = ("playwright", "httprunner", "pytest")
-
-
 def ledger_path(domain: str) -> str:
     return os.path.join(REPO_ROOT, "tests", "qa", "reports", domain, "negative-controls.json")
 

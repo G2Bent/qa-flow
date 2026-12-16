@@ -32,8 +32,8 @@ Do not expand functional cases, API cases, automation mapping, execution detail 
 | `qa-design-review` | Pre-development review of functional case design | `sub-skills/qa-design-review/SKILL.md` |
 | `qa-execution-review` | Post-development review of execution design | `sub-skills/qa-execution-review/SKILL.md` |
 | `qa-execution-design` | Post-development execution design, field matrix, automation mapping and profile plan | `sub-skills/qa-execution-design/SKILL.md` |
-| `qa-automation` | Turn the execution design into Playwright specs and HTTPRunner YAML | `sub-skills/qa-automation/SKILL.md` |
-| `qa-execution` | Run Playwright / HTTPRunner per profile and collect results | `sub-skills/qa-execution/SKILL.md` |
+| `qa-automation` | Turn the execution design into automation files for the declared runners (default: Playwright specs, HTTPRunner YAML) | `sub-skills/qa-automation/SKILL.md` |
+| `qa-execution` | Run the declared runners per profile and collect results | `sub-skills/qa-execution/SKILL.md` |
 | `qa-report` | Consolidate results, blockers and release recommendation | `sub-skills/qa-report/SKILL.md` |
 
 ## Default workflow
@@ -46,8 +46,8 @@ Rules:
 
 - functional QA design happens before development
 - execution design happens after development
-- page-level verification defaults to Playwright
-- API automation defaults to HTTPRunner, exclusively
+- automation frameworks are **declared, not assumed**: `qa.runners.yaml` at the repository root lists the runners this project uses (name, layer `ui|api`, `artifact_globs`, `run_cmd`, `rerun_cmd`, optional `checks` / `doctor`). Gates read that declaration; a project running Selenium + a home-made requests runner declares those two, and no Playwright/HTTPRunner gate fires. When the file is absent, the built-in default (Playwright, HTTPRunner, pytest) applies; see `docs/RUNNERS.md`
+- an execution owner in the case table / manifest must name a declared runner (or `Manual`); an undeclared owner blocks with the list of declared names
 
 ### About the `development` node
 

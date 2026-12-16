@@ -64,11 +64,31 @@ function normalizeScenario(value: string): string {
   const v = value.trim()
   return SCENARIO_ALIASES[v] ?? v
 }
-// Pytest: API automation is not only HTTPRunner YAML. Real projects commonly use a Python integration runner
-// (talks to external services, polls an import, reads custom fields) that YAML cannot express.
-// Without it in the vocabulary the only choices are HTTPRunner (the gate complains about missing YAML) or Manual (a lie).
-const EXEC_TYPES = new Set(['Playwright', 'HTTPRunner', 'Pytest',
-                            'Playwright + HTTPRunner', 'Playwright + Pytest', 'Manual'])
+// Execution owners come from qa.runners.yaml — the flow assumes no framework. A case row may name any
+// declared runner, a combination joined by "+", or Manual. Nothing is hardcoded: a team that runs
+// Selenium + a home-grown requests wrapper declares those in qa.runners.yaml and they are valid here.
+function loadRunnerNames(): string[] {
+  const candidates = [path.join(process.cwd(), 'qa.runners.yaml'), path.join(process.cwd(), 'qa.runners.yml')]
+  for (const p of candidates) {
+    try {
+      const raw = fs.readFileSync(p, 'utf8')
+      const names = [...raw.matchAll(/^\s*-\s*name:\s*["']?([\w.-]+)["']?/gm)].map(m => m[1].toLowerCase())
+      if (names.length) return names
+    } catch {
+      // fall through to the next candidate / defaults
+    }
+  }
+  return ['playwright', 'httprunner', 'pytest']
+}
+const RUNNER_NAMES = loadRunnerNames()
+
+function isValidExecType(exec: string): boolean {
+  const v = exec.trim()
+  if (!v) return false
+  if (v.toLowerCase() === 'manual') return true
+  const parts = v.split('+').map(s => s.trim().toLowerCase()).filter(Boolean)
+  return parts.length > 0 && parts.every(part => RUNNER_NAMES.some(n => part.includes(n)))
+}
 
 // C4 — execution-state pollution (full file). Mirrors qa-design-review §2B.2 + functional-cases §4.4.
 const C4_BLACKLIST =
@@ -248,8 +268,8 @@ function lintFile(file: string): Finding[] {
     }
     // C2 — exec type (last col)
     const exec = c[c.length - 1] || ''
-    if (!EXEC_TYPES.has(exec)) {
-      found.push({ file, line: lineNo, rule: 'C2', level: 'error', caseId, msg: `execution owner "${exec}" is invalid` })
+    if (!isValidExecType(exec)) {
+      found.push({ file, line: lineNo, rule: 'C2', level: 'error', caseId, msg: `execution owner "${exec}" is invalid (declare the framework in qa.runners.yaml; valid: ${RUNNER_NAMES.join(' / ')} / Manual / a "+" combination)` })
     }
     // The active-case content checks (C5/C6/C7/C8) do not apply to archived rows — their body is deprecated,
     // they have no Layer 3 and no instance values by nature, and scanning them only produces steady noise.

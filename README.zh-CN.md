@@ -187,14 +187,18 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 
 ## 适配到你的技术栈
 
-框架本身不绑定技术栈，只需替换这几层：
+框架不是写死的：在 `qa.runners.yaml` 里声明你们实际用的 runner（名称、层 `ui|api`、`artifact_globs`、
+`run_cmd`、`rerun_cmd`），门禁按声明走 —— Selenium + 自研 requests 框架不需要改任何脚本。
+没有这个文件时沿用默认（Playwright、HTTPRunner、pytest）。详见 [`docs/RUNNERS.md`](docs/RUNNERS.md)。
 
-| 位置 | 默认实现 | 什么时候换 |
+| 位置 | 默认 runner | 什么时候换 |
 |---|---|---|
-| `tests/e2e/` | Playwright + TS | 用 Cypress/Selenium：整层替换，其余不动 |
-| `tests/integration/` | HTTPRunner（`hrp`） | 用 pytest/Postman：换 runner 与对应 lint |
-| `scripts/lint-*` | 通用规则（阈值可配） | 规则不适用时调阈值或关掉对应 gate |
+| `qa.runners.yaml` | Playwright（ui）、HTTPRunner + pytest（api） | 换任意技术栈：在这里声明 Selenium / Cypress / 自研 runner |
+| `tests/e2e/` | Playwright + TS | 默认 Playwright 声明对应的示例层 |
+| `tests/integration/` | HTTPRunner（`hrp`）/ pytest | 默认接口声明对应的示例层 |
+| `scripts/lint-*` | 通用规则（阈值可配） | Playwright 专属 lint 只在声明了对应 check 时才生效 |
 | 报告发布 | 不绑定任何平台 | `QA_REPORT_UPLOAD=off` 可整层跳过 |
+| 用例平台 | 不绑定任何平台（用例留在仓库） | `scripts/export-cases.py` + `QA_CASE_SYNC_CMD` 导出并推送到你们的平台 |
 
 ## 环境要求
 
@@ -203,7 +207,7 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 | bash、python3.9+ | 总是 | 状态机与门禁是 python 写的，`qa.sh` 只是外壳 |
 | **PyYAML**（`doctor --install` 会建 venv 装） | 走 `test-points` / `baseline` 节点 | macOS 系统自带 python 是 externally-managed，装不上，必须 venv；`qa.sh` 会自动挑 `.venv` |
 | Node 20+ | Playwright / Lighthouse / `npx tsx` lint | 首次 `npx` 会联网下载，离线环境需预装 |
-| `hrp`（HTTPRunner） | 只跑接口自动化时 | 不装也能完成到 `automation`，只是 `execution` 跑不了 |
+| `hrp`（HTTPRunner） | 只在声明了 `httprunner` 这个 runner 时 | `doctor` 按 `qa.runners.yaml` 的声明逐项检查 |
 | `k6` | 只在声明了压测场景时 | 单二进制；`tests/performance/load` 有脚本后 `doctor` 会检查它 |
 
 ## 目录结构
@@ -211,6 +215,7 @@ python3 scripts/qa-flow-selftest.py --keep     # 保留产物便于排查
 ```
 AGENTS.md / CLAUDE.md       代理接入说明（Codex 读前者，Claude Code 读后者）
 qa.env.example              唯一配置源（cp 成 qa.env，已 gitignore）
+qa.runners.yaml             声明的自动化 runner（不预设任何框架）
 .agents/skills/qa-skill/    规则层：总控 SKILL + 9 个 sub-skill + references 契约
 flows/qa/                   编排层：节点 step prompt、流程脚本、产物模板
 scripts/                    引擎层：qa.sh 状态机与门禁、报告生成器、各类 lint、banned-terms.txt
@@ -231,6 +236,7 @@ examples/sample-reports/    两份入库的 HTML 报告（收口报告 + 用例�
 |---|---|
 | [`examples/README.md`](examples/README.md) | **第一次用，从这里开始**：起示例站点、对着它跑一轮、看哪些约束最容易漏 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 想知道某条门禁是哪一版加的、契约有没有变 |
+| `docs/RUNNERS.md` | 用 Selenium / Cypress / 自研框架：在 `qa.runners.yaml` 里声明 |
 | `docs/DEMO.md` | 静态示例的五分钟路径，含 7 个常见报错的真实原因 |
 | `docs/INTEGRATION.md` | 接进现有项目的两种方式与配置清单 |
 | `docs/MANIFEST.md` | 写 `04-execution-manifest.json`：字段规格 + 7 类报错 |

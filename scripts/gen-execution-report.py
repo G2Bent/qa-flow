@@ -31,6 +31,21 @@ import pathlib
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CASE_ID = re.compile(r"\bTC-[A-Z]{2,6}-\d{1,4}\b")
 
+# Which execution owners count as UI / interface comes from qa.runners.yaml — no framework is assumed.
+import sys as _sys
+_sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import runners as _runners  # noqa: E402
+_RUNNERS = _runners.load_runners(REPO)
+
+
+def _owner_layers(attr: str) -> set[str]:
+    out: set[str] = set()
+    for name in _runners.match_execution_type(_RUNNERS, attr):
+        meta = _runners.find_by_name(_RUNNERS, name)
+        if meta:
+            out.add(meta["layer"])
+    return out
+
 
 def load_cases(domain: str) -> dict[str, dict]:
     """Read each case's full definition from the case md (expected result included)."""
@@ -173,11 +188,11 @@ def j(obj, limit=2200) -> str:
 
 
 def is_api(attr: str) -> bool:
-    return bool(re.search(r"HTTPRunner|Pytest", attr, re.I))
+    return "api" in _owner_layers(attr)
 
 
 def is_ui(attr: str) -> bool:
-    return bool(re.search(r"Playwright", attr, re.I))
+    return "ui" in _owner_layers(attr)
 
 
 def defect_link(key: str) -> str:
