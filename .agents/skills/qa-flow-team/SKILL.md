@@ -9,8 +9,8 @@ This skill is an entry wrapper for the self-contained qa-flow engine. It works i
 
 ## Where is the engine?
 
-Resolve `ENGINE_ROOT` from the location of this file: the directory that contains `scripts/qa.sh`,
-`skills/qa-skill/SKILL.md` (or `.agents/skills/qa-skill/SKILL.md`) and `templates/`.
+Resolve `ENGINE_ROOT` from the location of this file: walk up until you find `scripts/qa.sh` — that
+directory is the engine root (it also holds `skills/qa-skill/SKILL.md` or `.agents/skills/qa-skill/SKILL.md`, and `templates/`).
 
 - Installed from the expert package (`qa-flow-team/skills/qa-skill`): `ENGINE_ROOT` = the package root.
 - Installed from this repository: `ENGINE_ROOT` = the repository root.
