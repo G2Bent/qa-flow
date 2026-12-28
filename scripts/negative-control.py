@@ -50,7 +50,7 @@ import json
 import os
 import sys
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_ROOT = os.path.abspath(os.environ.get("QA_FLOW_HOME") or os.path.join(os.path.dirname(__file__), ".."))
 BASELINE = os.path.join(REPO_ROOT, ".agents", "skills", "qa-skill", "references",
                         "core", "negative-control-baseline.json")
 

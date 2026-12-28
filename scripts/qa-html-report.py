@@ -25,6 +25,7 @@ embeds screenshots — the part that cannot be authored by hand.
 from __future__ import annotations
 
 import argparse
+import os
 import base64
 import datetime as _dt
 import hashlib
@@ -33,7 +34,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ["QA_FLOW_HOME"]).resolve() if os.environ.get("QA_FLOW_HOME") else Path(__file__).resolve().parents[1]
 
 CSS = """* { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background: #f0f2f5; color: #1a1a1a; }

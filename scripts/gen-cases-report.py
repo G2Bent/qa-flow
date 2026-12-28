@@ -22,7 +22,7 @@ COLS = ["Case ID", "User story", "Scenario", "Module", "Title",
 # Some domains (demo-a for instance) carry an extra org-shape column before the execution owner
 COLS_ORG = COLS[:-1] + ["Org shape", "Execution owner"]
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_ROOT = os.path.abspath(os.environ.get("QA_FLOW_HOME") or os.path.join(os.path.dirname(__file__), ".."))
 
 # The case section is recognized in either language: English is the default for new artifacts, Chinese stays for existing ones.
 CASE_SECTION = re.compile(r"## (?:功能测试用例|Functional test cases)")

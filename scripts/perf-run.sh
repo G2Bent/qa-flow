@@ -8,7 +8,9 @@
 # Needs k6 (brew install k6, or the official binary). When k6 is missing the script says how to install it.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+QA_ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="${QA_FLOW_HOME:-$QA_ENGINE_ROOT}"
 FEATURE="${1:-}"; SCENARIO="${2:-smoke}"
 shift 2 2>/dev/null || true
 

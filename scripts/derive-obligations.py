@@ -40,7 +40,7 @@ import sys
 
 import yaml
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_ROOT = os.path.abspath(os.environ.get("QA_FLOW_HOME") or os.path.join(os.path.dirname(__file__), ".."))
 
 # Keywords that signal \"asserted runtime behavior\" — they separate \"checked a static UI state\" from \"checked real behavior\"
 # Refusal-style waiver reasons — a waiver says \"not this round, because X\", never \"do not want to\".

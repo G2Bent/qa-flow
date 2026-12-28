@@ -28,7 +28,7 @@ import os
 import re
 import pathlib
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
+REPO = pathlib.Path(os.environ["QA_FLOW_HOME"]).resolve() if os.environ.get("QA_FLOW_HOME") else pathlib.Path(__file__).resolve().parents[1]
 CASE_ID = re.compile(r"\bTC-[A-Z]{2,6}-\d{1,4}\b")
 
 # Which execution owners count as UI / interface comes from qa.runners.yaml — no framework is assumed.

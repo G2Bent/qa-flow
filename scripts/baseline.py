@@ -37,7 +37,7 @@ import sys
 
 import yaml
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_ROOT = os.path.abspath(os.environ.get("QA_FLOW_HOME") or os.path.join(os.path.dirname(__file__), ".."))
 
 # Volatile values scrubbed by default — otherwise every snapshot differs and the diff is pure noise.
 # Only scrub things whose shape is fixed but whose value changes every run; business values are left alone.

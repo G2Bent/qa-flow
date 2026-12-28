@@ -40,7 +40,7 @@ import re
 import sys
 from pathlib import Path
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_ROOT = os.path.abspath(os.environ.get("QA_FLOW_HOME") or os.path.join(os.path.dirname(__file__), ".."))
 FUNC_DIR = os.path.join(REPO_ROOT, "tests", "qa", "functional")
 
 # Runner declaration: which frameworks this project uses (qa.runners.yaml). No framework is assumed.

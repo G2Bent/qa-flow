@@ -34,7 +34,12 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(__dirname, '..')
+const ENGINE_ROOT = path.resolve(__dirname, '..')
+const REPO_ROOT = process.env.QA_FLOW_HOME ? path.resolve(process.env.QA_FLOW_HOME) : ENGINE_ROOT
+const ENGINE_CONFIG_PATH = path.join(
+  ENGINE_ROOT,
+  '.agents/skills/qa-skill/references/core/assertion-strength-config.yaml',
+)
 const DEFAULT_GLOB_DIRS = [
   path.join(REPO_ROOT, 'tests/e2e/specs'),
 ]
@@ -57,10 +62,12 @@ const FLAGS = {
 // Config + baseline loaders
 // ---------------------------------------------------------------------------
 
-const CONFIG_PATH = path.join(
+const CONFIG_PATH = fs.existsSync(path.join(
   REPO_ROOT,
   '.agents/skills/qa-skill/references/core/assertion-strength-config.yaml',
-)
+))
+  ? path.join(REPO_ROOT, '.agents/skills/qa-skill/references/core/assertion-strength-config.yaml')
+  : ENGINE_CONFIG_PATH
 
 interface LintConfig {
   mode: 'warn-only' | 'strict' | 'off'

@@ -2,10 +2,20 @@
 
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# QA_FLOW_HOME lets the engine live outside the project (expert package / global install):
+# artifacts and the state file land under the project it points at. Default: the repo this script is in.
+QA_ENGINE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -n "${QA_FLOW_HOME:-}" ]; then
+  ROOT_DIR="$(cd "$QA_FLOW_HOME" && pwd)"
+else
+  ROOT_DIR="$QA_ENGINE_ROOT"
+fi
 
 # After qa-doctor installs dependencies, subprocesses (baseline / derive-obligations, ...) should use the same interpreter.
 export QA_FLOW_ROOT="$ROOT_DIR"
+# Where this engine's own files live (scripts/, .agents/, assets/): used to find the tools when
+# QA_FLOW_HOME points at a different project.
+export QA_ENGINE_ROOT="$QA_ENGINE_ROOT"
 
 # Optional config file qa.env (bash syntax). Loaded when it exists; exported variables win over the file.
 if [ -f "$ROOT_DIR/qa.env" ]; then
@@ -188,6 +198,10 @@ pick_python() {
     echo "$ROOT_DIR/.venv/bin/python"
     return
   fi
+  if [ -x "$QA_ENGINE_ROOT/.venv/bin/python" ]; then
+    echo "$QA_ENGINE_ROOT/.venv/bin/python"
+    return
+  fi
   echo "python3"
 }
 PYTHON_BIN="$(pick_python)"
@@ -213,6 +227,50 @@ from typing import Any
 CMD = sys.argv[1]
 ROOT = Path(sys.argv[2])
 
+# Where the engine's own files live: the project root when run from the repo, or the
+# installed engine (QA_ENGINE_ROOT) when QA_FLOW_HOME points at a separate project.
+def engine_root() -> Path:
+    return Path(os.environ.get("QA_ENGINE_ROOT") or str(ROOT))
+
+
+ENGINE_TEMPLATE_DIRS = {
+    "assets": ("templates", "assets"),
+    "flows": ("templates", "flows"),
+    "docs": ("templates", "docs"),
+}
+
+
+def engine_file(*parts: str) -> Path:
+    """Locate an engine-owned file, tolerating the expert-package layout (templates/assets, ...)."""
+    rel = [str(part) for part in parts] if parts else []
+    if rel:
+        norm = "/".join(part.strip("/") for part in rel)
+        for flat, nested in ENGINE_TEMPLATE_DIRS.items():
+            if norm == flat or norm.startswith(flat + "/"):
+                rest = parts[1:]
+                candidate = engine_root().joinpath(*nested, *rest)
+                if candidate.exists():
+                    return candidate
+                if norm == flat and candidate.is_dir():
+                    return candidate  # directory used even when still empty
+                break
+    p = engine_root().joinpath(*parts)
+    if not p.exists():
+        p = ROOT.joinpath(*parts)
+    return p
+
+
+def engine_script(name: str) -> str:
+    """Command-line path for a script that may live in the engine (expert package) rather than the project."""
+    p = engine_file("scripts", name)
+    if not p.exists():
+        return f"scripts/{name}"  # let the caller report the missing script itself
+    try:
+        return str(p.relative_to(ROOT))
+    except ValueError:
+        return str(p)
+
+
 # Nodes the environment can block: checked once before entering, so a gap is reported up front instead of failing halfway.
 PREFLIGHT_TARGETS = {"automation": "automation", "execution": "execution"}
 
@@ -221,7 +279,7 @@ def env_preflight(node: str) -> None:
     target = PREFLIGHT_TARGETS.get(node)
     if not target:
         return
-    script = ROOT / "scripts" / "qa-doctor.py"
+    script = engine_file("scripts", "qa-doctor.py")
     if not script.exists():
         return
     try:
@@ -254,7 +312,7 @@ REPO_ROOT = ROOT
 ARGS = sys.argv[3:]
 
 # Runner declaration (qa.runners.yaml): every gate below reads this instead of naming a framework.
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(engine_file("scripts")))
 try:
     import runners as runner_registry  # noqa: E402
     RUNNERS = runner_registry.load_runners(ROOT)
@@ -629,7 +687,7 @@ def _field_matrix_baseline(manifest_path: Path | None) -> set[str]:
                 break
     if dom in _FM_BASELINE_CACHE:
         return _FM_BASELINE_CACHE[dom]
-    f = ROOT / ".agents" / "skills" / "qa-skill" / "references" / "core" / "field-matrix-baseline.json"
+    f = engine_file(".agents", "skills", "qa-skill", "references", "core", "field-matrix-baseline.json")
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
         out = set((data.get("baseline") or {}).get(dom) or [])
@@ -2094,8 +2152,10 @@ def validate_unverified_dimensions(path: Path, text: str) -> list[str]:
 KNOWN_BROWSER_ENGINES = {"chromium", "firefox", "webkit", "msedge", "chrome"}
 
 
-def validate_run_matrix(manifest: dict[str, Any], report_artifacts: list[Path]) -> list[str]:
+def validate_run_matrix(manifest: dict[str, Any] | None, report_artifacts: list[Path]) -> list[str]:
     errors: list[str] = []
+    if not isinstance(manifest, dict):
+        return errors
     matrix = manifest.get("matrix") or {}
     if not matrix:
         return errors
@@ -2180,7 +2240,7 @@ def _read_assertion_strength_mode() -> str:
     still decide whether to block close-gate (strict mode) or pass-through
     (warn-only).
     """
-    cfg_path = ROOT / ".agents/skills/qa-skill/references/core/assertion-strength-config.yaml"
+    cfg_path = engine_file(".agents/skills/qa-skill/references/core/assertion-strength-config.yaml")
     if not cfg_path.exists():
         return "warn-only"
     try:
@@ -2209,7 +2269,7 @@ def _run_assertion_lint() -> tuple[dict[str, Any] | None, str | None]:
     import subprocess
     import json as _json
 
-    lint_script = ROOT / "scripts" / "lint-spec-assertions.ts"
+    lint_script = engine_file("scripts", "lint-spec-assertions.ts")
     if not lint_script.exists():
         return None, "lint script missing at scripts/lint-spec-assertions.ts"
     try:
@@ -2329,7 +2389,7 @@ def httprunner_rt_lint_errors(feature: str | None = None) -> list[str]:
     must declare an rt response-time assertion or be explicitly exempted.
     Always strict: there is no warn-only mode.
     """
-    lint_script = ROOT / "scripts" / "lint-httprunner-rt.py"
+    lint_script = engine_file("scripts", "lint-httprunner-rt.py")
     if not lint_script.exists():
         return ["lint-httprunner-rt.py is missing — perf gate cannot run"]
     try:
@@ -2918,6 +2978,7 @@ def close_gate_errors(state: dict[str, Any], path: Path) -> list[str]:
 
     # [CLOSE-GATE-04] manifest path must exist and parse
     # [CLOSE-GATE-05] manifest must pass validate_manifest (errors bubble up without id rewrite)
+    manifest: dict[str, Any] | None = None
     manifest_ref = state.get("manifest_path")
     if not manifest_ref:
         errors.append("[CLOSE-GATE-04] manifest_path is missing")
@@ -3150,7 +3211,7 @@ def _generate_cases_review_html(feature: str) -> None:
     generating or updating functional cases always leaves a reviewable HTML artifact.
     A failure (missing python, missing script) only warns and never blocks the gate.
     """
-    gen = REPO_ROOT / "scripts" / "gen-cases-report.py"
+    gen = engine_file("scripts", "gen-cases-report.py")
     if not gen.exists():
         return
     html_rel = f"tests/qa/reports/{feature}/{feature}-cases-review.html"
@@ -3158,7 +3219,7 @@ def _generate_cases_review_html(feature: str) -> None:
     print("--- case HTML review (for human review) ---")
     try:
         proc = subprocess.run(
-            [sys.executable, "scripts/gen-cases-report.py", feature],
+            [sys.executable, engine_script("gen-cases-report.py"), feature],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -3223,7 +3284,7 @@ def baseline_diff_errors(feature: str) -> list[str]:
             ]
     out_rel = f"tests/qa/reports/{feature}/baseline-diff.md"
     proc = subprocess.run(
-        [sys.executable, "scripts/baseline.py", "diff", feature,
+        [sys.executable, engine_script("baseline.py"), "diff", feature,
          "--from", "before", "--to", "after", "--out", out_rel],
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=300,
     )
@@ -3281,11 +3342,11 @@ def qa_gate_errors(feature: str, phase: str, artifacts: list[Path] | None = None
       G1: requirement clause ids must be referenced by cases (at gap-analysis it only checks that clause ids exist)
       G2: protected sections may not hold only a placeholder
     """
-    script = REPO_ROOT / "scripts" / "qa-gates.py"
+    script = engine_file("scripts", "qa-gates.py")
     if not script.exists():
         return []
     proc = subprocess.run(
-        [sys.executable, "scripts/qa-gates.py", "audit-all", "--json"],
+        [sys.executable, engine_script("qa-gates.py"), "audit-all", "--json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=180,
     )
     try:
@@ -3317,7 +3378,7 @@ def qa_gate_g3_g4_errors(feature: str, artifacts: list[Path], phase: str,
     A historical report is a snapshot of that moment (measured: a report claiming 83 on 08/04 was right then),
     and judging it against today's SoT would blame the wrong person, so audit-all only warns over history while this check errors.
     """
-    script = REPO_ROOT / "scripts" / "qa-gates.py"
+    script = engine_file("scripts", "qa-gates.py")
     if not script.exists():
         return []
     rels = [str(p.relative_to(REPO_ROOT)) for p in artifacts
@@ -3325,9 +3386,9 @@ def qa_gate_g3_g4_errors(feature: str, artifacts: list[Path], phase: str,
     if not rels:
         return []
     code = (
-        "import json,sys;sys.path.insert(0,'scripts');"
+        f"import json,sys;sys.path.insert(0,{str(script.parent)!r});"
         "import importlib.util as u;"
-        "s=u.spec_from_file_location('g','scripts/qa-gates.py');m=u.module_from_spec(s);s.loader.exec_module(m);"
+        f"s=u.spec_from_file_location('g',{str(script)!r});m=u.module_from_spec(s);s.loader.exec_module(m);"
         f"r3=m.g3({feature!r},{rels!r},{profile!r});r4=m.g4({feature!r},{rels!r});"
         f"r6=m.g6({feature!r},{rels!r});"
         "print(json.dumps({'g3':r3,'g4':r4,'g6':r6},ensure_ascii=False,default=str))"
@@ -3356,12 +3417,12 @@ def qa_gate_g3_g4_errors(feature: str, artifacts: list[Path], phase: str,
 
 def automation_coverage_errors(feature: str) -> list[str]:
     """G5: a case marked Playwright / HTTPRunner must really be referenced by a script, and must not be a homogeneous hollow shell."""
-    script = REPO_ROOT / "scripts" / "qa-gates.py"
+    script = engine_file("scripts", "qa-gates.py")
     if not script.exists():
         return []
     code = (
-        "import json,importlib.util as u;"
-        "s=u.spec_from_file_location('g','scripts/qa-gates.py');m=u.module_from_spec(s);s.loader.exec_module(m);"
+        f"import json,sys,importlib.util as u;sys.path.insert(0,{str(script.parent)!r});"
+        f"s=u.spec_from_file_location('g',{str(script)!r});m=u.module_from_spec(s);s.loader.exec_module(m);"
         f"print(json.dumps(m.g5({feature!r}),ensure_ascii=False,default=str))"
     )
     proc = subprocess.run([sys.executable, "-c", code], cwd=str(REPO_ROOT),
@@ -3391,11 +3452,11 @@ def negative_control_errors(feature: str) -> list[str]:
     on its first run, but for the wrong reason (an async / field mismatch unrelated to the behavior under test) — only reading the diff revealed it.
     Had it happened to pass, that assert defect would have shipped with a green light.
     """
-    script = REPO_ROOT / "scripts" / "negative-control.py"
+    script = engine_file("scripts", "negative-control.py")
     if not script.exists():
         return []
     proc = subprocess.run(
-        [sys.executable, "scripts/negative-control.py", "check", feature, "--json"],
+        [sys.executable, engine_script("negative-control.py"), "check", feature, "--json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=120,
     )
     try:
@@ -3418,13 +3479,13 @@ def cases_report_freshness_errors(feature: str) -> list[str]:
     this one validates when report closes (blocking). If the SoT changed afterwards without regenerating, the case total
     in the report fights the SoT — exactly the 83 vs 85 trap from the 2026-08-13 demo-b review.
     """
-    gen = REPO_ROOT / "scripts" / "gen-cases-report.py"
+    gen = engine_file("scripts", "gen-cases-report.py")
     base = REPO_ROOT / "tests" / "qa" / "functional" / feature
     if not gen.exists() or not base.is_dir():
         return []  # this feature has no functional case tree (API or performance only), skip
     try:
         proc = subprocess.run(
-            [sys.executable, "scripts/gen-cases-report.py", feature, "--check"],
+            [sys.executable, engine_script("gen-cases-report.py"), feature, "--check"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -3461,7 +3522,7 @@ def validate_test_points(feature: str) -> list[str]:
             "  the test points file is the only mechanical source of what to test; without it coverage is declared by hand and missed coverage stays invisible",
         ]
     proc = subprocess.run(
-        [sys.executable, "scripts/derive-obligations.py", feature, "--json"],
+        [sys.executable, engine_script("derive-obligations.py"), feature, "--json"],
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=120,
     )
     if proc.returncode not in (0, 1):
@@ -3494,7 +3555,7 @@ def obligation_coverage_errors(feature: str) -> list[str]:
                 " write it and re-run, or go through the test-points node first"]
     out_rel = f"tests/qa/reports/{feature}/coverage-obligations.md"
     proc = subprocess.run(
-        [sys.executable, "scripts/derive-obligations.py", feature, "--json", "--out", out_rel],
+        [sys.executable, engine_script("derive-obligations.py"), feature, "--json", "--out", out_rel],
         cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=120,
     )
     try:
@@ -3533,7 +3594,7 @@ def case_design_lint_structural_errors(feature: str) -> list[str]:
         return []
     try:
         proc = subprocess.run(
-            ["npx", "tsx", "scripts/lint-case-design.ts", "--files", ",".join(md_files), "--json"],
+            ["npx", "tsx", engine_script("lint-case-design.ts"), "--files", ",".join(md_files), "--json"],
             cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=120,
         )
         data = json.loads(proc.stdout or "{}")
@@ -3567,7 +3628,7 @@ def _run_case_design_lint_warn_only(feature: str) -> None:
         return
     try:
         proc = subprocess.run(
-            ["npx", "tsx", "scripts/lint-case-design.ts", "--files", ",".join(md_files), "--json"],
+            ["npx", "tsx", engine_script("lint-case-design.ts"), "--files", ",".join(md_files), "--json"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -3657,7 +3718,7 @@ def _run_spec_fidelity_lint_warn_only(feature: str) -> None:
         return
     try:
         proc = subprocess.run(
-            ["npx", "tsx", "scripts/lint-spec-fidelity.ts", "--files", ",".join(changed), "--json"],
+            ["npx", "tsx", engine_script("lint-spec-fidelity.ts"), "--files", ",".join(changed), "--json"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -3952,7 +4013,7 @@ def do_complete(args: argparse.Namespace) -> None:
 
 
 # The term list lives in its own file so it can be edited by hand; that file is not scanned itself.
-BANNED_TERMS_FILE = REPO_ROOT / "scripts" / "banned-terms.txt"
+BANNED_TERMS_FILE = engine_file("scripts", "banned-terms.txt")
 BANNED_TERMS = [
     line.strip()
     for line in BANNED_TERMS_FILE.read_text(encoding="utf-8").splitlines()
@@ -4312,7 +4373,7 @@ def do_init(args: argparse.Namespace) -> None:
         path.write_text(content, encoding="utf-8")
         created.append(rel_display(path))
 
-    tpl_dir = ROOT / "assets"
+    tpl_dir = engine_file("assets")
     clauses_tpl = (tpl_dir / "requirement-clauses-template.md").read_text(encoding="utf-8")
     put(func_dir / "00-requirement-clauses.md", clauses_tpl.replace("<feature>", feature))
 
@@ -4515,11 +4576,11 @@ PY
   echo
 
   if [[ "$final_mode" -eq 1 ]]; then
-    "$PYTHON_BIN" "$ROOT_DIR/scripts/runners.py" run-cmds --final || true
+    "$PYTHON_BIN" "$QA_ENGINE_ROOT/scripts/runners.py" run-cmds --final || true
     echo "# After every runner passes, record the result and run:"
     echo "#   scripts/qa.sh complete ${feature} execution --artifact <path> --manifest <path> --profile full"
   else
-    "$PYTHON_BIN" "$ROOT_DIR/scripts/runners.py" run-cmds || true
+    "$PYTHON_BIN" "$QA_ENGINE_ROOT/scripts/runners.py" run-cmds || true
     echo "# When all rounds are done and you are ready for final validation:"
     echo "scripts/qa.sh rerun-failed ${feature} --final"
   fi
@@ -4541,7 +4602,7 @@ main() {
       ;;
     doctor)
       shift
-      exec "$PYTHON_BIN" "$ROOT_DIR/scripts/qa-doctor.py" "$@"
+      exec "$PYTHON_BIN" "$QA_ENGINE_ROOT/scripts/qa-doctor.py" "$@"
       ;;
     rerun-failed)
       shift

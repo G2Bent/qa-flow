@@ -33,11 +33,12 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(os.environ["QA_FLOW_HOME"]).resolve() if os.environ.get("QA_FLOW_HOME") else Path(__file__).resolve().parent.parent
 
 PLACEHOLDER_FILE = re.compile(r"(planned|blocked|todo|draft|disabled|\.skip)", re.I)
 
