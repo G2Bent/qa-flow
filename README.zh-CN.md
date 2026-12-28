@@ -99,6 +99,27 @@ manifest 里用 `matrix` 记录同一件事，收口门禁会拒绝「声明了�
 
 ## 快速开始
 
+### 0. 不改仓库直接装（任选一种）
+
+不用 clone，让 Agent 直接拥有这套 QA 流程：
+
+**Codex / 任意读取 Agent Skills 的 Agent**（安装到当前项目的 `.agents/skills/`）：
+
+```bash
+npx skills add G2Bent/qa-flow --skill qa-skill --agent codex --yes
+```
+
+**Claude Code**（作为插件安装，带三个角色与 `/qa-skill`）：
+
+```bash
+claude plugin marketplace add G2Bent/qa-flow
+claude plugin install qa-flow-team@qa-flow
+```
+
+**WorkBuddy**：专家中心 → 我的专家 → 导入 `qa-flow-team.zip`，召唤「QA 流程专家团」。
+
+装完后在**你的项目**里让 Agent 执行 `export QA_FLOW_HOME=$(pwd)`，引擎与规则从安装位置读取，产物落在你的项目里。
+
 ### 1. 环境自检（clone 之后第一件事）
 
 ```bash

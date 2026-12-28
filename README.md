@@ -103,6 +103,28 @@ wish, not evidence. Rules: `.agents/skills/qa-skill/references/core/browser-and-
 
 ## Quick start
 
+### 0. Install without cloning (pick one)
+
+Give your agent the QA flow directly:
+
+**Codex / any Agent Skills host** (installs into the project's `.agents/skills/`):
+
+```bash
+npx skills add G2Bent/qa-flow --skill qa-skill --agent codex --yes
+```
+
+**Claude Code** (installs as a plugin with the three roles and `/qa-skill`):
+
+```bash
+claude plugin marketplace add G2Bent/qa-flow
+claude plugin install qa-flow-team@qa-flow
+```
+
+**WorkBuddy**: Expert Center → My Experts → import `qa-flow-team.zip`, then summon “QA 流程专家团”.
+
+After installing, run `export QA_FLOW_HOME=$(pwd)` inside **your project**: the engine and rules are read
+from the install location, while artifacts land in your project.
+
 ### 1. Check the environment
 
 ```bash

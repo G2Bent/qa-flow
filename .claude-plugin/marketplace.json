@@ -1,0 +1,18 @@
+{
+  "$schema": "https://code.claude.com/schemas/marketplace.json",
+  "name": "qa-flow",
+  "owner": {
+    "name": "lbwonline",
+    "email": "944921374@qq.com"
+  },
+  "description": "Self-contained QA workflow: state machine, gates, rules and templates for Claude Code.",
+  "plugins": [
+    {
+      "name": "qa-flow-team",
+      "source": ".",
+      "description": "Dual-role QA team (author + independent reviewer) driving the qa-flow ten-node state machine and 14 close gates.",
+      "category": "quality",
+      "tags": ["qa", "testing", "review", "close-gate"]
+    }
+  ]
+}
