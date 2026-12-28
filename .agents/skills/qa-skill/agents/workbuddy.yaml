@@ -1,0 +1,8 @@
+interface:
+  display_name: "QA Flow Team"
+  short_description: "Dual-role QA agent team driven by the qa-flow state machine and close gates"
+  expert_package: "qa-flow-team"
+  default_prompt: "使用 qa-flow-team 专家团：先做 doctor 与 route，进入节点前运行 scripts/qa.sh enter，节点产物完成后运行 scripts/qa.sh complete；设计用例由 qa-author 署名，两个评审节点交由 qa-reviewer 独立复核，收口前运行 scripts/qa.sh can-close。"
+
+policy:
+  allow_implicit_invocation: true
